@@ -1,0 +1,14 @@
+# Carpetas y paquetes historicos locales (se publican los artefactos canonicos)
+ScriptsViejos/
+consola_moodle_v*.zip
+install_moodle_cli_suite_v*.sh
+moodle_5x_cli_scripts_v*.zip
+
+# Temporales, respaldos y archivos de SO
+*.bak
+*.tmp
+*.log
+*.jsonl
+*.lock
+.DS_Store
+Thumbs.db

@@ -1,0 +1,437 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# consola_moodle [v4.2-beta] — Lanzador global para moodle_cli_console.php (Moodle 5.x)
+# Desarrollado por la Dirección de Entornos Virtuales de la Universidad Nacional de Moreno
+# Repositorio oficial: https://github.com/luis-tuculet/consola_moodle.git
+#
+# Instalacion recomendada en el servidor Linux:
+#   sudo install -m 0755 consola_moodle /usr/local/bin/consola_moodle
+#
+# Uso desde CUALQUIER directorio (/root, /var/www/html/moodle, admin/cli, etc.):
+#   consola_moodle                  # Chequea updates en GitHub + selector (usuario/root + tmux)
+#   consola_moodle --user           # Lanza directo como usuario web (www-data) sin preguntar
+#   consola_moodle --user --tmux    # Lanza directo como usuario web dentro de tmux
+#   consola_moodle --root           # Lanza directo como root (para upgrade_moodle.php)
+#   consola_moodle --root --tmux    # Idem en tmux persistente como root
+#   consola_moodle --no-tmux        # Ejecuta sin tmux sin preguntar
+#   consola_moodle --check-update   # Verifica y ofrece actualizar desde GitHub y sale
+#   consola_moodle --no-update-check # Omite el chequeo de actualizaciones en GitHub
+#   consola_moodle --moodle-root=/otra/ruta
+# ==============================================================================
+set -euo pipefail
+
+SUITE_VERSION="4.2-beta"
+GITHUB_REPO="${CONSOLA_MOODLE_REPO:-luis-tuculet/consola_moodle}"
+GITHUB_BRANCH="${CONSOLA_MOODLE_BRANCH:-main}"
+CHECK_UPDATE=1
+ONLY_CHECK_UPDATE=0
+ORIG_ARGS=("$@")
+
+RUN_AS_ROOT=0
+USER_MODE_EXPLICIT=0
+TMUX_MODE_EXPLICIT=0
+WANT_TMUX=0
+NON_INTERACTIVE_ACTION=0
+EXPLICIT_ROOT="${MOODLE_ROOT:-}"
+WEB_USER="${MOODLE_WEB_USER:-}"
+FORWARD_ARGS=()
+
+for arg in "$@"; do
+    case "$arg" in
+        --root|--admin)
+            RUN_AS_ROOT=1
+            USER_MODE_EXPLICIT=1
+            ;;
+        --user|--web)
+            RUN_AS_ROOT=0
+            USER_MODE_EXPLICIT=1
+            ;;
+        --tmux)
+            WANT_TMUX=1
+            TMUX_MODE_EXPLICIT=1
+            FORWARD_ARGS+=("$arg")
+            ;;
+        --tmux-session=*|--tmux-detach)
+            WANT_TMUX=1
+            TMUX_MODE_EXPLICIT=1
+            FORWARD_ARGS+=("$arg")
+            ;;
+        --no-tmux)
+            WANT_TMUX=0
+            TMUX_MODE_EXPLICIT=1
+            ;;
+        --no-update-check)
+            CHECK_UPDATE=0
+            ;;
+        --check-update)
+            CHECK_UPDATE=1
+            ONLY_CHECK_UPDATE=1
+            ;;
+        --list|-h|--help|--version)
+            NON_INTERACTIVE_ACTION=1
+            CHECK_UPDATE=0
+            FORWARD_ARGS+=("$arg")
+            ;;
+        --moodle-root=*)
+            EXPLICIT_ROOT="${arg#--moodle-root=}"
+            ;;
+        --web-user=*)
+            WEB_USER="${arg#--web-user=}"
+            ;;
+        --help-launcher)
+            cat <<'EOF'
+Uso: consola_moodle [OPCIONES_LANZADOR] [OPCIONES_CONSOLA]
+
+Si ejecuta 'consola_moodle' sin opciones en una terminal interactiva, verifica
+si existe una nueva version en GitHub (luis-tuculet/consola_moodle) y muestra
+un selector guiado para elegir privilegios (usuario web vs root) y uso de tmux.
+
+Opciones del lanzador:
+  --user, --web           Ejecuta directo como usuario web (www-data) sin preguntar.
+  --root, --admin         Ejecuta directo como root (para upgrade_moodle.php con
+                          auto-remediacion de SO/PHP/PostgreSQL/Apache2).
+  --tmux                  Ejecuta dentro de una sesion persistente de tmux.
+  --no-tmux               Ejecuta directo en la terminal actual sin tmux.
+  --check-update          Verifica manualmente si hay actualizaciones en GitHub.
+  --no-update-check       Omite la comprobacion de actualizaciones al iniciar.
+  --moodle-root=RUTA      Ruta explicita a la raiz de Moodle (defecto: auto-detectada
+                          desde el directorio actual o /var/www/html/moodle).
+  --web-user=USUARIO      Usuario del servidor web (defecto: auto-detectado, ej. www-data).
+  --help-launcher         Muestra esta ayuda del lanzador.
+
+Cualquier otro argumento (ej. --list, --help) se reenvia directamente
+a admin/cli/moodle_cli_console.php.
+EOF
+            exit 0
+            ;;
+        *)
+            FORWARD_ARGS+=("$arg")
+            ;;
+    esac
+done
+
+# 1. Detectar la raiz de Moodle (explicita -> subiendo desde $PWD -> /var/www/html/moodle).
+find_moodle_root() {
+    if [[ -n "$EXPLICIT_ROOT" ]]; then
+        if [[ -f "$EXPLICIT_ROOT/admin/cli/moodle_cli_console.php" ]]; then
+            printf '%s\n' "$EXPLICIT_ROOT"
+            return 0
+        fi
+        return 1
+    fi
+
+    local dir="$PWD"
+    while true; do
+        if [[ -f "$dir/config.php" && -f "$dir/admin/cli/moodle_cli_console.php" ]]; then
+            printf '%s\n' "$dir"
+            return 0
+        fi
+        [[ "$dir" == "/" ]] && break
+        dir="$(dirname "$dir")"
+    done
+
+    for candidate in /var/www/html/moodle /var/www/moodle /srv/www/moodle; do
+        if [[ -f "$candidate/admin/cli/moodle_cli_console.php" ]]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+if ! MOODLE_ROOT_RESOLVED="$(find_moodle_root)"; then
+    echo "Error: No se encontro 'admin/cli/moodle_cli_console.php'." >&2
+    echo "Verifique la instalacion o indique la ruta con: consola_moodle --moodle-root=/var/www/html/moodle" >&2
+    exit 1
+fi
+
+CONSOLE_SCRIPT="$MOODLE_ROOT_RESOLVED/admin/cli/moodle_cli_console.php"
+
+# 2. Detectar binario PHP CLI.
+PHP_BIN="${PHP_CLI:-$(command -v php || true)}"
+if [[ -z "$PHP_BIN" || ! -x "$PHP_BIN" ]]; then
+    echo "Error: No se encontro el binario 'php' en PATH." >&2
+    exit 1
+fi
+
+# 3. Detectar usuario web si no se ejecuta en modo --root.
+detect_web_user() {
+    if [[ -n "$WEB_USER" ]]; then
+        printf '%s\n' "$WEB_USER"
+        return 0
+    fi
+    if [[ -f "$MOODLE_ROOT_RESOLVED/config.php" ]]; then
+        local owner
+        owner="$(stat -c '%U' "$MOODLE_ROOT_RESOLVED/config.php" 2>/dev/null || true)"
+        if [[ -n "$owner" && "$owner" != "root" && "$owner" != "UNKNOWN" ]]; then
+            printf '%s\n' "$owner"
+            return 0
+        fi
+    fi
+    for u in www-data apache nginx http httpd; do
+        if id "$u" >/dev/null 2>&1; then
+            printf '%s\n' "$u"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# 3a. Comprobacion automatica de nueva version en GitHub (timeout corto, no bloquea si no hay red).
+check_github_update() {
+    local remote_ver=""
+    local raw_ver_url="https://raw.githubusercontent.com/${GITHUB_REPO}/${GITHUB_BRANCH}/VERSION"
+    local raw_inst_url="https://raw.githubusercontent.com/${GITHUB_REPO}/${GITHUB_BRANCH}/install_moodle_cli_suite.sh"
+    local api_rel_url="https://api.github.com/repos/${GITHUB_REPO}/releases/latest"
+    local curl_bin=""
+    local wget_bin=""
+
+    curl_bin="$(command -v curl || true)"
+    wget_bin="$(command -v wget || true)"
+    if [[ -z "$curl_bin" && -z "$wget_bin" ]]; then
+        [[ "$ONLY_CHECK_UPDATE" -eq 1 ]] && echo "Aviso: No se encontro 'curl' ni 'wget' para verificar actualizaciones."
+        return 0
+    fi
+
+    # 1) Intentar archivo VERSION en rama principal (liviano y sin limite de API).
+    if [[ -n "$curl_bin" ]]; then
+        remote_ver="$("$curl_bin" -fsSL --connect-timeout 2 --max-time 4 "$raw_ver_url" 2>/dev/null | head -n 1 | tr -d ' \t\r\n' || true)"
+    else
+        remote_ver="$("$wget_bin" -qO- --timeout=4 --tries=1 "$raw_ver_url" 2>/dev/null | head -n 1 | tr -d ' \t\r\n' || true)"
+    fi
+
+    # 2) Fallback: ultimo Release de GitHub (tag_name).
+    if [[ -z "$remote_ver" ]]; then
+        local api_json=""
+        if [[ -n "$curl_bin" ]]; then
+            api_json="$("$curl_bin" -fsSL --connect-timeout 2 --max-time 4 -H "Accept: application/vnd.github+json" "$api_rel_url" 2>/dev/null || true)"
+        else
+            api_json="$("$wget_bin" -qO- --timeout=4 --tries=1 "$api_rel_url" 2>/dev/null || true)"
+        fi
+        if [[ -n "$api_json" ]]; then
+            remote_ver="$(printf '%s' "$api_json" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 | tr -d ' \t\r\n')"
+        fi
+    fi
+
+    # Limpiar prefijo 'v' si existe y validar formato razonable.
+    remote_ver="${remote_ver#v}"
+    remote_ver="${remote_ver#V}"
+    if [[ -z "$remote_ver" || ! "$remote_ver" =~ ^[0-9]+(\.[0-9]+)*([.-][a-zA-Z0-9]+)?$ ]]; then
+        [[ "$ONLY_CHECK_UPDATE" -eq 1 ]] && echo "No se pudo consultar una nueva version en https://github.com/${GITHUB_REPO} (version local: v${SUITE_VERSION})."
+        return 0
+    fi
+
+    # Comparar semanticamente usando version_compare de PHP (maneja 4.2-beta < 4.2 < 4.3-beta < 5.0).
+    local is_newer=0
+    if "$PHP_BIN" -r 'exit(version_compare($argv[1], $argv[2], ">") ? 0 : 1);' "$remote_ver" "$SUITE_VERSION" 2>/dev/null; then
+        is_newer=1
+    fi
+
+    if [[ "$is_newer" -eq 0 ]]; then
+        [[ "$ONLY_CHECK_UPDATE" -eq 1 ]] && echo "La suite ya se encuentra actualizada (v${SUITE_VERSION})."
+        return 0
+    fi
+
+    echo ""
+    echo "==============================================================================="
+    echo "  [ACTUALIZACION DISPONIBLE] Nueva version v${remote_ver} disponible (actual: v${SUITE_VERSION})"
+    echo "  Repositorio: https://github.com/${GITHUB_REPO}"
+    echo "==============================================================================="
+    read -r -p "Desea descargar e instalar la version v${remote_ver} ahora? [s/N]: " UPD_RESP || return 0
+    case "${UPD_RESP:-n}" in
+        s|S|si|SI|y|Y|yes|YES)
+            local tmp_inst
+            tmp_inst="$(mktemp /tmp/unm_suite_update.XXXXXX.sh)"
+            echo "Descargando instalador oficial desde GitHub..."
+            local dl_ok=0
+            if [[ -n "$curl_bin" ]]; then
+                "$curl_bin" -fsSL --connect-timeout 5 --max-time 60 "$raw_inst_url" -o "$tmp_inst" && dl_ok=1 || dl_ok=0
+            else
+                "$wget_bin" -qO "$tmp_inst" --timeout=30 --tries=2 "$raw_inst_url" && dl_ok=1 || dl_ok=0
+            fi
+
+            if [[ "$dl_ok" -ne 1 ]] || ! head -n 1 "$tmp_inst" | grep -q '^#!/usr/bin/env bash' || ! grep -q '^PAYLOAD_SHA256=' "$tmp_inst" || ! grep -q '^__ARCHIVE_BELOW__$' "$tmp_inst"; then
+                rm -f "$tmp_inst"
+                echo "Aviso: No se pudo descargar o validar el instalador desde GitHub. Continuando con v${SUITE_VERSION}." >&2
+                return 0
+            fi
+
+            echo "Ejecutando actualizacion verificada (SHA-256)..."
+            local inst_rc=0
+            if [[ "$(id -u)" -eq 0 ]]; then
+                bash "$tmp_inst" --moodle-root="$MOODLE_ROOT_RESOLVED" || inst_rc=$?
+            elif command -v sudo >/dev/null 2>&1; then
+                sudo bash "$tmp_inst" --moodle-root="$MOODLE_ROOT_RESOLVED" || inst_rc=$?
+            else
+                echo "Error: Se requiere root/sudo para instalar la actualizacion." >&2
+                inst_rc=1
+            fi
+            rm -f "$tmp_inst"
+
+            if [[ "$inst_rc" -eq 0 ]]; then
+                echo ""
+                echo "[OK] Actualizacion a v${remote_ver} completada."
+                if [[ "$ONLY_CHECK_UPDATE" -eq 1 ]]; then
+                    exit 0
+                fi
+                echo "Relanzando consola_moodle v${remote_ver}..."
+                if [[ ${#ORIG_ARGS[@]} -gt 0 ]]; then
+                    exec /usr/local/bin/consola_moodle --no-update-check "${ORIG_ARGS[@]}"
+                else
+                    exec /usr/local/bin/consola_moodle --no-update-check
+                fi
+            else
+                echo "Aviso: La actualizacion devolvio exit ${inst_rc}. Continuando con v${SUITE_VERSION}." >&2
+            fi
+            ;;
+        *)
+            echo "Actualizacion omitida. Continuando con v${SUITE_VERSION}..."
+            ;;
+    esac
+}
+
+if [[ "$CHECK_UPDATE" -eq 1 && -t 0 && -t 1 ]]; then
+    check_github_update
+    if [[ "$ONLY_CHECK_UPDATE" -eq 1 ]]; then
+        exit 0
+    fi
+fi
+
+# 3b. Selector interactivo de modo (usuario web vs root) y tmux cuando se invoca sin banderas.
+DETECTED_WEB_USER="$(detect_web_user || printf 'www-data')"
+if [[ "$NON_INTERACTIVE_ACTION" -eq 0 && -t 0 && -t 1 ]]; then
+    if [[ "$USER_MODE_EXPLICIT" -eq 0 || "$TMUX_MODE_EXPLICIT" -eq 0 ]]; then
+        echo ""
+        echo "==============================================================================="
+        echo "  CONSOLA DE ADMINISTRACION CLI - MOODLE 5.0 - 5.3+ [v4.2-beta]"
+        echo "  Desarrollado por la Dirección de Entornos Virtuales de la Universidad Nacional de Moreno"
+        echo "==============================================================================="
+        echo "  Moodle detectado : $MOODLE_ROOT_RESOLVED"
+        echo "  Usuario web      : $DETECTED_WEB_USER"
+        echo "-------------------------------------------------------------------------------"
+    fi
+
+    if [[ "$USER_MODE_EXPLICIT" -eq 0 ]]; then
+        echo ""
+        echo "1) Seleccione con que usuario desea ejecutar la consola:"
+        echo "  [1] Usuario web ($DETECTED_WEB_USER)  [RECOMENDADO - defecto]"
+        echo "      + PUEDE   : eliminar usuarios inactivos/nunca ingresados, reiniciar cursos,"
+        echo "                  anonimizar, backups, cron, purgar caches y mantenimiento CLI"
+        echo "                  sin alterar permisos de moodledata."
+        echo "      - NO PUEDE: actualizar SO, PHP, PostgreSQL ni Apache2 en upgrade_moodle.php."
+        echo ""
+        echo "  [2] Administrador (root)"
+        echo "      + PUEDE   : ejecutar upgrade_moodle.php con actualizacion automatica de SO,"
+        echo "                  PHP, PostgreSQL (pg_upgradecluster --link) y router Apache2."
+        echo "      - NO PUEDE: ejecutar scripts que escriben en moodledata (eliminar usuarios,"
+        echo "                  reiniciar cursos, etc.) para evitar archivos root:root."
+        echo ""
+        while true; do
+            read -r -p "Elija usuario [1-2] (Enter = 1, 'q' = salir): " CHOICE_USER || exit 0
+            case "${CHOICE_USER:-1}" in
+                1)
+                    RUN_AS_ROOT=0
+                    break
+                    ;;
+                2)
+                    RUN_AS_ROOT=1
+                    break
+                    ;;
+                q|Q)
+                    echo "Saliendo."
+                    exit 0
+                    ;;
+                *)
+                    echo "Opcion invalida. Ingrese 1, 2 o q."
+                    ;;
+            esac
+        done
+    fi
+
+    if [[ "$TMUX_MODE_EXPLICIT" -eq 0 ]]; then
+        echo ""
+        if [[ -n "${TMUX:-}" ]]; then
+            echo "2) Sesion tmux: ya se encuentra dentro de una sesion tmux activa (se usara la actual)."
+            WANT_TMUX=0
+        elif ! command -v tmux >/dev/null 2>&1; then
+            echo "2) Sesion tmux: tmux no esta instalado (instale con: apt install tmux). Continuando en terminal directa."
+            WANT_TMUX=0
+        else
+            echo "2) Desea ejecutar la consola dentro de una sesion persistente de tmux?"
+            echo "  [1] Si, usar tmux  [RECOMENDADO para procesos largos]"
+            echo "      + PUEDE   : cerrar SSH o perder conexion sin interrumpir el proceso;"
+            echo "                  retomar luego con 'tmux attach' y ver el resumen final."
+            echo "      - NOTA    : use Ctrl+B y luego D para despegar sin cerrar la sesion."
+            echo ""
+            echo "  [2] No, ejecutar directo en esta terminal  [defecto]"
+            echo "      + PUEDE   : consultas rapidas, simulaciones (--dry-run) o ver ayuda."
+            echo "      - NO PUEDE: sobrevivir a un corte de conexion SSH en tareas largas."
+            echo ""
+            while true; do
+                read -r -p "Usar tmux? [1-2] (Enter = 2, 'q' = salir): " CHOICE_TMUX || exit 0
+                case "${CHOICE_TMUX:-2}" in
+                    1|s|S|si|SI|y|Y)
+                        WANT_TMUX=1
+                        FORWARD_ARGS+=(--tmux)
+                        break
+                        ;;
+                    2|n|N|no|NO)
+                        WANT_TMUX=0
+                        break
+                        ;;
+                    q|Q)
+                        echo "Saliendo."
+                        exit 0
+                        ;;
+                    *)
+                        echo "Opcion invalida. Ingrese 1, 2 o q."
+                        ;;
+                esac
+            done
+        fi
+    fi
+fi
+
+# 4. Cambiar al directorio raiz de Moodle y lanzar con los permisos adecuados.
+cd "$MOODLE_ROOT_RESOLVED"
+CMD=("$PHP_BIN" -d max_input_vars=5000 "$CONSOLE_SCRIPT")
+if [[ ${#FORWARD_ARGS[@]} -gt 0 ]]; then
+    CMD+=("${FORWARD_ARGS[@]}")
+fi
+
+if [[ "$RUN_AS_ROOT" -eq 1 ]]; then
+    HAS_ALLOW_ROOT=0
+    for a in "${FORWARD_ARGS[@]:-}"; do
+        [[ "$a" == "--allow-root" ]] && HAS_ALLOW_ROOT=1
+    done
+    if [[ "$HAS_ALLOW_ROOT" -eq 0 ]]; then
+        CMD+=(--allow-root)
+    fi
+    if [[ "$(id -u)" -eq 0 ]]; then
+        exec "${CMD[@]}"
+    elif command -v sudo >/dev/null 2>&1; then
+        exec sudo -E "${CMD[@]}"
+    else
+        echo "Error: Se requiere root/sudo para ejecutar con --root." >&2
+        exit 1
+    fi
+fi
+
+TARGET_USER="$(detect_web_user || true)"
+if [[ -z "$TARGET_USER" ]]; then
+    echo "Aviso: No se pudo detectar el usuario web; ejecutando con el usuario actual ($(id -un))." >&2
+    exec "${CMD[@]}"
+fi
+
+CURRENT_USER="$(id -un)"
+if [[ "$CURRENT_USER" == "$TARGET_USER" ]]; then
+    exec "${CMD[@]}"
+elif command -v sudo >/dev/null 2>&1; then
+    exec sudo -u "$TARGET_USER" env SHELL=/bin/bash "${CMD[@]}"
+elif [[ "$(id -u)" -eq 0 ]] && command -v runuser >/dev/null 2>&1; then
+    exec runuser -u "$TARGET_USER" -- "${CMD[@]}"
+else
+    echo "Error: Se requiere 'sudo' (o ejecutar como root) para lanzar la consola como '$TARGET_USER'." >&2
+    exit 1
+fi
