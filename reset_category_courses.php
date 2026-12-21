@@ -333,7 +333,7 @@ Control de lotes, filtros, progreso y tmux:
   --tmux-detach               Junto con --tmux, lanza la sesion en segundo plano sin adjuntar la terminal.
   -v, --verbose               Muestra el detalle item por item devuelto por reset_course_userdata().
 
-Limpieza profunda (v4.2-beta — activa por defecto al reiniciar cursos):
+Limpieza profunda (v4.3 — activa por defecto al reiniciar cursos):
   --skip-deep-clean           Desactiva la limpieza profunda de artefactos residuales (editpdf/editpdfplus,
                               temporales tmp_jpg_to_pdf, papelera del curso y temp/backup > 24h).
   --empty-trash               Ejecuta la tarea oficial file_trash_cleanup_task al finalizar el lote.
@@ -1139,7 +1139,7 @@ foreach ($pendingcourses as $course) {
 finish_progress_bar($useinlinebar);
 
 // -----------------------------------------------------------------------------
-// 8b. Limpieza profunda v4.2-beta (residuales editpdf/editpdfplus, recyclebin, temp/backup).
+// 8b. Limpieza profunda v4.3 (residuales editpdf/editpdfplus, recyclebin, temp/backup).
 // -----------------------------------------------------------------------------
 $deepcleanstats = null;
 if ($deepcleanenabled && !$circuitbreakertriggered && !$stoprequested) {
@@ -1147,8 +1147,8 @@ if ($deepcleanenabled && !$circuitbreakertriggered && !$stoprequested) {
     if (!empty($targetcids)) {
         cli_separator();
         cli_heading($isdryrun
-            ? "Auditoria de limpieza profunda v4.2-beta [DRY-RUN]"
-            : "Ejecutando limpieza profunda v4.2-beta [EJECUCION REAL]");
+            ? "Auditoria de limpieza profunda v4.3 [DRY-RUN]"
+            : "Ejecutando limpieza profunda v4.3 [EJECUCION REAL]");
         $deepcleanstats = run_course_deep_cleanup($targetcids, $isdryrun, $emptytrash);
     }
 }
@@ -1160,7 +1160,7 @@ $totaltime = microtime(true) - $globalstart;
 $peakrammb = round(memory_get_peak_usage(true) / 1048576, 1);
 
 cli_separator();
-cli_heading("Resumen final [{$modebanner}] [v4.2-beta]");
+cli_heading("Resumen final [{$modebanner}] [v4.3]");
 cli_writeln("Cursos procesados     : {$processed} / {$totaltoprocess}");
 cli_writeln("  - OK                : {$countok}");
 cli_writeln("  - WARN (modulos)    : {$countwarn}");
@@ -2032,7 +2032,7 @@ function remove_temp_path_recursive(string $path): bool {
 }
 
 /**
- * Limpieza profunda v4.2-beta post-reinicio de cursos via File API oficial de Moodle.
+ * Limpieza profunda v4.3 post-reinicio de cursos via File API oficial de Moodle.
  *
  * Conserva intactos los recursos docentes (mod_resource, mod_folder, mod_label, etc.)
  * y purga unicamente artefactos residuales de entregas/editpdf/editpdfplus, papelera

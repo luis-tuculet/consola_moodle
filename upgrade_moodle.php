@@ -360,7 +360,7 @@ $runsasroot = ($euid === 0);
 // -----------------------------------------------------------------------------
 // 3. Descubrir ultima version estable y calcular ruta de saltos obligatorios.
 // -----------------------------------------------------------------------------
-out_heading("Actualizador Automatico de Moodle v4.2-beta [" . ($isdryrun ? 'SIMULACION --dry-run' : 'EJECUCION REAL --execute') . "]");
+out_heading("Actualizador Automatico de Moodle v4.3 [" . ($isdryrun ? 'SIMULACION --dry-run' : 'EJECUCION REAL --execute') . "]");
 out_line("Directorio Moodle      : {$moodleroot}");
 out_line("Version instalada      : {$currentver['release']} (branch {$currentver['branch']} / version {$currentver['version']})");
 out_line("Sitio (\$CFG->wwwroot)  : " . ($cfg['wwwroot'] ?? '(no definido)'));
@@ -627,8 +627,11 @@ if ($liveDbVer !== null) {
         }
     }
 } else if ($liveDbErr !== null) {
+    $dbtoolhint = in_array($dbtype, ['pgsql', 'postgres7'], true)
+        ? 'psql/pg_lsclusters'
+        : 'mariadb/mysql o extension PHP mysqli/pdo_mysql';
     $preflighterrors[] = "No se pudo verificar la version del servidor de BD '{$dbtype}' en pre-flight ({$liveDbErr}). " .
-        "Verifique conexion/credenciales de BD en config.php o permisos de psql/pg_lsclusters antes de continuar.";
+        "Verifique conexion/credenciales de BD en config.php o permisos de {$dbtoolhint} antes de continuar.";
 }
 
 // 4.5 Verificar directorio de backups fuera del webroot, permisos de escritura reales y espacio en disco.
@@ -747,7 +750,7 @@ if (!empty($installedplugins)) {
     }
 }
 
-// 4.7b Auditoria v4.2-beta de plugins redundantes/obsoletos, directorios de plugins invalidos (sin version.php), basura editpdf y retencion de logs/BD.
+// 4.7b Auditoria v4.3 de plugins redundantes/obsoletos, directorios de plugins invalidos (sin version.php), basura editpdf y retencion de logs/BD.
 $invalidplugindirs = scan_invalid_plugin_directories($moodleroot);
 $storageaudit = audit_obsolete_plugins_and_storage($moodleroot, $dataroot, $currentphp, $runsasroot, $webuser);
 if (!empty($invalidplugindirs)) {
@@ -757,7 +760,7 @@ if (!empty($invalidplugindirs)) {
 }
 if (!empty($storageaudit['alerts'])) {
     out_separator();
-    out_line("Auditoria de limpieza profunda y plugins redundantes/invalidos (v4.2-beta):");
+    out_line("Auditoria de limpieza profunda y plugins redundantes/invalidos (v4.3):");
     foreach ($storageaudit['alerts'] as $al) {
         out_line("  - {$al}");
         $preflightwarnings[] = $al;
@@ -1152,7 +1155,7 @@ foreach ($hops as $hopidx => $hop) {
     //      y migrar analytics/predictionsprocessor si mlbackend_php fue removido en Moodle 5.3+.
     $quarantineddirs = quarantine_invalid_plugin_directories($moodleroot, $backupdir);
     foreach ($quarantineddirs as $qmsg) {
-        out_line_safe("  [Cuarentena plugins v4.2-beta] {$qmsg}", $useinlinebar);
+        out_line_safe("  [Cuarentena plugins v4.3] {$qmsg}", $useinlinebar);
     }
     if (version_compare($hop['major_minor'], '5.0', '>=')) {
         $patchedmods = remediate_deprecated_plugin_features_5x($moodleroot, $hopphp, $backupdir);
@@ -1224,10 +1227,10 @@ if ($runsasroot && version_compare($activever['major_minor'], '5.1', '>=')) {
     }
 }
 
-// 8b. Limpieza profunda v4.2-beta post-upgrade (plugins redundantes, temporales editpdf, temp/backup, logs, VACUUM).
+// 8b. Limpieza profunda v4.3 post-upgrade (plugins redundantes, temporales editpdf, temp/backup, logs, VACUUM).
 $deepcleanreport = [];
 if (!$opts['skip_deep_clean']) {
-    out_line_safe("  [Limpieza profunda v4.2-beta] Auditando plugins redundantes, temporales y retencion de BD...", $useinlinebar);
+    out_line_safe("  [Limpieza profunda v4.3] Auditando plugins redundantes, temporales y retencion de BD...", $useinlinebar);
     $deepcleanreport = run_upgrade_deep_cleanup(
         $moodleroot,
         $dataroot,
@@ -1239,7 +1242,7 @@ if (!$opts['skip_deep_clean']) {
         $opts
     );
     foreach ($deepcleanreport as $dline) {
-        out_line_safe("  [Limpieza v4.2-beta] {$dline}", $useinlinebar);
+        out_line_safe("  [Limpieza v4.3] {$dline}", $useinlinebar);
     }
 }
 
@@ -1249,7 +1252,7 @@ if (!$opts['keep_maintenance']) {
 
 finish_progress_bar($useinlinebar);
 out_separator();
-out_heading("ACTUALIZACION COMPLETADA EXITOSAMENTE [v4.2-beta]");
+out_heading("ACTUALIZACION COMPLETADA EXITOSAMENTE [v4.3]");
 out_line("Version inicial        : {$currentver['release']}");
 out_line("Version final          : {$activever['release']}");
 out_line("Moodledata preservado  : {$dataroot} (intacto)");
@@ -1266,7 +1269,7 @@ if ($crossingtopublic) {
     }
 }
 if (!empty($deepcleanreport)) {
-    out_line("Limpieza profunda v4.2-beta:");
+    out_line("Limpieza profunda v4.3:");
     foreach ($deepcleanreport as $dline) {
         out_line("  - {$dline}");
     }
@@ -2890,7 +2893,9 @@ try {
             if ($val !== false) { echo trim((string)$val); exit(0); }
         }
     } else if ($dbtype === 'mysqli' || $dbtype === 'mariadb' || $dbtype === 'mysql') {
+        $hasMysqlExt = false;
         if (class_exists('mysqli')) {
+            $hasMysqlExt = true;
             $m = @new mysqli(
                 $host !== '' ? $host : 'localhost',
                 $user,
@@ -2905,6 +2910,16 @@ try {
                 $m->close();
                 if ($row && isset($row[0])) { echo trim((string)$row[0]); exit(0); }
             }
+        }
+        if (class_exists('PDO') && in_array('mysql', PDO::getAvailableDrivers(), true)) {
+            $hasMysqlExt = true;
+            $dsn = 'mysql:' . (is_string($sock) && $sock !== ''
+                ? 'unix_socket=' . $sock . ';'
+                : 'host=' . ($host !== '' ? $host : 'localhost') . ';' . (($port !== '' && $port !== null) ? 'port=' . (int)$port . ';' : ''))
+                . 'dbname=' . $dbname;
+            $pdo = new PDO($dsn, $user, $pass);
+            $val = $pdo->query($sql)->fetchColumn();
+            if ($val !== false) { echo trim((string)$val); exit(0); }
         }
     }
 } catch (Throwable $e) {
@@ -3007,7 +3022,10 @@ try {
             exit(0);
         }
     } else if ($dbtype === 'mysqli' || $dbtype === 'mariadb' || $dbtype === 'mysql') {
+        $hasMysqlDriver = false;
+        $lastMysqlErr = '';
         if (class_exists('mysqli')) {
+            $hasMysqlDriver = true;
             $m = @new mysqli(
                 $host !== '' ? $host : 'localhost',
                 $user,
@@ -3016,13 +3034,33 @@ try {
                 ($port !== '' && $port !== null) ? (int)$port : 3306,
                 is_string($sock) && $sock !== '' ? $sock : null
             );
-            if ($m->connect_errno !== 0) { fwrite(STDERR, $m->connect_error); exit(1); }
-            $res = $m->query('SELECT VERSION()');
-            $row = $res ? $res->fetch_row() : null;
-            $ver = ($row && isset($row[0])) ? (string)$row[0] : (string)$m->server_info;
-            $m->close();
-            echo trim($ver);
-            exit(0);
+            if ($m->connect_errno === 0) {
+                $res = $m->query('SELECT VERSION()');
+                $row = $res ? $res->fetch_row() : null;
+                $ver = ($row && isset($row[0])) ? (string)$row[0] : (string)$m->server_info;
+                $m->close();
+                if (trim($ver) !== '') { echo trim($ver); exit(0); }
+            } else {
+                $lastMysqlErr = (string)$m->connect_error;
+            }
+        }
+        if (class_exists('PDO') && in_array('mysql', PDO::getAvailableDrivers(), true)) {
+            $hasMysqlDriver = true;
+            $dsn = 'mysql:' . (is_string($sock) && $sock !== ''
+                ? 'unix_socket=' . $sock . ';'
+                : 'host=' . ($host !== '' ? $host : 'localhost') . ';' . (($port !== '' && $port !== null) ? 'port=' . (int)$port . ';' : ''))
+                . ($dbname !== '' ? 'dbname=' . $dbname : '');
+            $pdo = new PDO($dsn, $user, $pass);
+            $ver = trim((string)$pdo->query('SELECT VERSION()')->fetchColumn());
+            if ($ver !== '') { echo $ver; exit(0); }
+        }
+        if (!$hasMysqlDriver) {
+            fwrite(STDERR, 'extension PHP mysqli/pdo_mysql no instalada en este binario PHP');
+            exit(1);
+        }
+        if ($lastMysqlErr !== '') {
+            fwrite(STDERR, $lastMysqlErr);
+            exit(1);
         }
     }
 } catch (Throwable $e) {
@@ -3104,6 +3142,72 @@ PHP;
                             $ver = str_contains($cols[0], '.') ? $cols[0] : $cols[0] . '.0';
                             return [$ver, "pg_lsclusters {$cols[0]} {$cols[1]}", null];
                         }
+                    }
+                }
+            }
+        }
+    } else {
+        // Respaldo 2 (MariaDB / MySQL): usar cliente CLI mariadb/mysql con --defaults-extra-file seguro (sin password en ps).
+        $host = (string)($cfg['dbhost'] ?? 'localhost');
+        $dbname = (string)($cfg['dbname'] ?? '');
+        $user = (string)($cfg['dbuser'] ?? '');
+        $pass = (string)($cfg['dbpass'] ?? '');
+        $opts = is_array($cfg['dboptions'] ?? null) ? $cfg['dboptions'] : [];
+        $port = (string)($opts['dbport'] ?? '');
+        $sock = is_string($opts['dbsocket'] ?? null) ? (string)$opts['dbsocket'] : '';
+        $mycli = find_binary('mariadb') ?? find_binary('mysql');
+
+        if ($mycli !== null) {
+            $mycnf = tempnam(sys_get_temp_dir(), 'myv_');
+            if ($mycnf !== false) {
+                @chmod($mycnf, 0600);
+                $escapeIni = static fn(string $v): string => '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $v) . '"';
+                $lines = ['[client]'];
+                if ($sock !== '') {
+                    $lines[] = 'socket=' . $escapeIni($sock);
+                } else {
+                    if ($host !== '') { $lines[] = 'host=' . $escapeIni($host); }
+                    if ($port !== '') { $lines[] = 'port=' . (int)$port; }
+                }
+                if ($user !== '') { $lines[] = 'user=' . $escapeIni($user); }
+                if ($pass !== '') { $lines[] = 'password=' . $escapeIni($pass); }
+                file_put_contents($mycnf, implode("\n", $lines) . "\n");
+
+                $cmd = [$mycli, "--defaults-extra-file={$mycnf}", '--connect-timeout=10', '-N', '-B', '-e', 'SELECT VERSION();'];
+                if ($dbname !== '') { $cmd[] = $dbname; }
+                [$mcode, $mout] = run_external_capture($cmd);
+                @unlink($mycnf);
+                $mout = trim($mout);
+                if ($mcode === 0 && $mout !== '' && preg_match('/(\d+\.\d+(?:\.\d+)?)/', $mout, $mm)) {
+                    return [$mm[1], $mout, null];
+                }
+            }
+
+            // Respaldo 2b (MariaDB / MySQL local como root via unix_socket).
+            if (is_local_db_host($host) && get_current_os_uid() === 0) {
+                [$m2code, $m2out] = run_external_capture([$mycli, '--connect-timeout=10', '-N', '-B', '-e', 'SELECT VERSION();']);
+                $m2out = trim($m2out);
+                if ($m2code === 0 && $m2out !== '' && preg_match('/(\d+\.\d+(?:\.\d+)?)/', $m2out, $mm)) {
+                    return [$mm[1], $m2out, null];
+                }
+            }
+        }
+
+        // Respaldo 3 (MariaDB / MySQL local): inspeccionar version del binario servidor instalado.
+        if (is_local_db_host($host)) {
+            foreach (['mariadbd', 'mysqld', 'mariadb', 'mysql'] as $cand) {
+                $bin = find_binary($cand);
+                if ($bin === null) {
+                    continue;
+                }
+                [$vcode, $vout] = run_external_capture([$bin, '--version']);
+                $vout = trim($vout);
+                if ($vcode === 0 && $vout !== '') {
+                    if (preg_match('/(\d+\.\d+\.\d+)-MariaDB/i', $vout, $mm)) {
+                        return [$mm[1], $vout, null];
+                    }
+                    if (preg_match('/\bVer\s+(\d+\.\d+\.\d+)/i', $vout, $mm)) {
+                        return [$mm[1], $vout, null];
                     }
                 }
             }
@@ -5034,7 +5138,8 @@ function recheck_remediated_preflight_errors(
             str_contains($err, "version de PHP") ||
             str_contains($err, "incompatible con ") ||
             str_contains($err, "extensiones obligatorias") ||
-            str_contains($err, "Motor de BD")
+            str_contains($err, "Motor de BD") ||
+            str_contains($err, "No se pudo verificar la version del servidor de BD")
         ) {
             continue; // Se re-evalua fresco abajo.
         }
@@ -5075,7 +5180,27 @@ function recheck_remediated_preflight_errors(
         get_php_binary_ini_int($bin, 'max_input_vars', true);
     }
 
-    [$liveDbVer, , $recheckDbErr] = detect_database_server_version($cfg, $currentphp);
+    // Elegir el binario PHP remediado con soporte para la BD (evita reutilizar un PHP CLI viejo sin mysqli/pgsql).
+    $dbProbePhp = $currentphp;
+    $dbReqExt = in_array($dbtype, ['pgsql', 'postgres7'], true) ? 'pgsql' : 'mysqli';
+    $probeCandidates = [];
+    foreach ($phpchecks as $chk) {
+        $probeCandidates[] = resolve_php_for_branch($chk['branch'], $phpmap);
+    }
+    foreach ($phpmap as $mappedBin) {
+        if (is_string($mappedBin) && $mappedBin !== '') {
+            $probeCandidates[] = $mappedBin;
+        }
+    }
+    $probeCandidates[] = $currentphp;
+    foreach (array_unique($probeCandidates) as $candPhp) {
+        if (is_executable($candPhp) && php_binary_has_extension($candPhp, $dbReqExt)) {
+            $dbProbePhp = $candPhp;
+            break;
+        }
+    }
+
+    [$liveDbVer, , $recheckDbErr] = detect_database_server_version($cfg, $dbProbePhp);
     if ($liveDbVer !== null) {
         pause_progress_spinner_for_output();
         out_line("Version servidor BD (post-remediacion): {$dbtype} {$liveDbVer}");
@@ -5970,7 +6095,7 @@ Respaldos, /public y tmux:
   --allow-os-upgrade               Junto con --auto-fix-preflight, autoriza actualizacion mayor de distribucion (Ubuntu
                                    do-release-upgrade LTS) si el SO actual es EOL; sale con codigo 10 pidiendo reinicio.
 
-Limpieza profunda y plugins redundantes/invalidos (v4.2-beta):
+Limpieza profunda y plugins redundantes/invalidos (v4.3):
   --skip-deep-clean                Desactiva la limpieza profunda post-upgrade (temporales editpdf, temp/backup, logs, VACUUM).
   --remove-obsolete-plugins        Desinstala plugins redundantes detectados (ej. assignfeedback_editpdfplus), respalda su
                                    codigo en <backup-dir>/removed_plugins/ y purga sus archivos huerfanos via File API.
