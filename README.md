@@ -1,6 +1,6 @@
 # Consola de Administración CLI para Moodle 4.x / 5.x (`consola_moodle`)
 
-**Versión actual:** `v4.3`  
+**Versión actual:** `v4.4`  
 **Desarrollado por:** Dirección de Entornos Virtuales — Universidad Nacional de Moreno (UNM)  
 **Repositorio oficial:** <https://github.com/luis-tuculet/consola_moodle>
 
@@ -247,6 +247,7 @@ sudo -u www-data php /var/www/html/moodle/admin/cli/anonymize_users.php --dry-ru
 | `core_router: ERROR (404 en exampleshimroute2.php)` | Faltaba `mod_rewrite` + `RewriteRule ^ /r.php [L]` o `$CFG->routerconfigured = true;`. `upgrade_moodle.php` (`v4.2-beta`) lo configura automáticamente en Apache2 y `config.php`. |
 | `No queda espacio en el dispositivo` durante `pg_upgradecluster` | `pg_upgradecluster` por defecto duplica el cluster en disco. `upgrade_moodle.php` (`v4.2-beta`+) detecta el espacio libre y cambia automáticamente a `pg_upgradecluster -m upgrade --link`. |
 | `No se pudo verificar la version del servidor de BD 'mariadb'` (`conexion PHP BD fallo`) | El PHP CLI inicial no tenía `mysqli` y la re-verificación reusaba el PHP viejo. Desde **`v4.3`**, `upgrade_moodle.php` agrega fallbacks `PDO`, `mariadb`/`mysql` CLI (con `--defaults-extra-file` seguro) y `mariadbd --version`, y usa el PHP remediado para la re-verificación. |
+| `pg_dump: permission denied` / `LOCK TABLE ... IN ACCESS SHARE MODE` | Existen tablas personalizadas (ej. `unm_*`) cuyo dueño es `postgres` y no `$CFG->dbuser`. Desde **`v4.4`**, `upgrade_moodle.php` reintenta automáticamente el respaldo ejecutando `pg_dump` como usuario `postgres` en PostgreSQL local cuando corre como `root` (sin problemas de permisos de directorio). |
 
 ---
 
