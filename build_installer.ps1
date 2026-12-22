@@ -26,8 +26,8 @@ foreach ($f in $suiteFiles) {
     [System.IO.File]::WriteAllText($full, $norm, $utf8NoBom)
 }
 
-# 2. Rebuild moodle_5x_cli_scripts_v4.5.zip (and canonical moodle_5x_cli_scripts.zip) + VERSION
-$suiteVersion = '4.5'
+# 2. Rebuild moodle_5x_cli_scripts_v4.6.zip (and canonical moodle_5x_cli_scripts.zip) + VERSION
+$suiteVersion = '4.6'
 [System.IO.File]::WriteAllText((Join-Path $root 'VERSION'), "$suiteVersion`n", $utf8NoBom)
 $zipPath = Join-Path $root 'moodle_5x_cli_scripts.zip'
 $zipVersionedPath = Join-Path $root "moodle_5x_cli_scripts_v${suiteVersion}.zip"
@@ -69,16 +69,16 @@ try {
     $header = @'
 #!/usr/bin/env bash
 # ==============================================================================
-# Instalador / Actualizador Global Autocontenido v4.5 — Suite CLI Moodle 5.x
+# Instalador / Actualizador Global Autocontenido v4.6 — Suite CLI Moodle 5.x
 # Desarrollado por la Dirección de Entornos Virtuales de la Universidad Nacional de Moreno
 #
 # Uso (instala desde cero o actualiza automaticamente una instalacion previa):
-#   sudo bash install_moodle_cli_suite_v4.5.sh
-#   sudo bash install_moodle_cli_suite_v4.5.sh --moodle-root=/var/www/html/moodle
+#   sudo bash install_moodle_cli_suite_v4.6.sh
+#   sudo bash install_moodle_cli_suite_v4.6.sh --moodle-root=/var/www/html/moodle
 # ==============================================================================
 set -euo pipefail
 
-SUITE_VERSION="4.5"
+SUITE_VERSION="4.6"
 PAYLOAD_SHA256="__PAYLOAD_SHA256__"
 EXPLICIT_ROOT="${MOODLE_ROOT:-}"
 WEB_USER="${MOODLE_WEB_USER:-}"

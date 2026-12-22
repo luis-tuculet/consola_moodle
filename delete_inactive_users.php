@@ -339,7 +339,7 @@ Auditoria, control de lotes y rendimiento:
   --sleep-ms=INT                Pausa opcional en milisegundos entre cada usuario eliminado (ej. 50) para reducir carga BD.
   --plain-progress              Fuerza salida linea por linea con barra ASCII (desactiva barra dinamica en TTY).
 
-Limpieza profunda (v4.5 — activa por defecto al eliminar usuarios):
+Limpieza profunda (v4.6 — activa por defecto al eliminar usuarios):
   --skip-deep-clean             Desactiva la limpieza profunda de moodledata/sesiones/tokens post-eliminacion.
   --keep-course-submissions     Conserva entregas de tareas y adjuntos en cursos de los usuarios eliminados
                                 (solo purga archivos residuales de contexto de usuario).
@@ -1050,7 +1050,7 @@ if ($isexecute) {
 }
 
 // -----------------------------------------------------------------------------
-// 6b. Limpieza profunda v4.5 (moodledata vía File API + sesiones/tokens + trashdir).
+// 6b. Limpieza profunda v4.6 (moodledata vía File API + sesiones/tokens + trashdir).
 // -----------------------------------------------------------------------------
 $deepcleanstats = null;
 if ($deepcleanenabled && !$circuitbreakertriggered && !$stoprequested) {
@@ -1058,8 +1058,8 @@ if ($deepcleanenabled && !$circuitbreakertriggered && !$stoprequested) {
     if (!empty($targetuids) || $includealreadydeletedfiles) {
         cli_separator();
         cli_heading($isdryrun
-            ? "Auditoria de limpieza profunda v4.5 [DRY-RUN]"
-            : "Ejecutando limpieza profunda v4.5 [EJECUCION REAL]");
+            ? "Auditoria de limpieza profunda v4.6 [DRY-RUN]"
+            : "Ejecutando limpieza profunda v4.6 [EJECUCION REAL]");
         $deepcleanstats = run_user_deep_cleanup(
             $targetuids,
             $isdryrun,
@@ -1077,7 +1077,7 @@ $totaltime = microtime(true) - $globalstart;
 $peakrammb = round(memory_get_peak_usage(true) / 1048576, 1);
 
 cli_separator();
-cli_heading("Resumen final [{$modebanner}] [v4.5]");
+cli_heading("Resumen final [{$modebanner}] [v4.6]");
 cli_writeln("Usuarios evaluados    : {$processed} / {$totaltoprocess}");
 cli_writeln("  - " . ($isdryrun ? 'Candidatos (DRY-RUN)' : 'Eliminados (OK)     ') . " : {$countdeleted}");
 cli_writeln("  - Omitidos (SKIP)     : {$countskipped}");

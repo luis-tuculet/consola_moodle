@@ -360,7 +360,7 @@ $runsasroot = ($euid === 0);
 // -----------------------------------------------------------------------------
 // 3. Descubrir ultima version estable y calcular ruta de saltos obligatorios.
 // -----------------------------------------------------------------------------
-out_heading("Actualizador Automatico de Moodle v4.5 [" . ($isdryrun ? 'SIMULACION --dry-run' : 'EJECUCION REAL --execute') . "]");
+out_heading("Actualizador Automatico de Moodle v4.6 [" . ($isdryrun ? 'SIMULACION --dry-run' : 'EJECUCION REAL --execute') . "]");
 out_line("Directorio Moodle      : {$moodleroot}");
 out_line("Version instalada      : {$currentver['release']} (branch {$currentver['branch']} / version {$currentver['version']})");
 out_line("Sitio (\$CFG->wwwroot)  : " . ($cfg['wwwroot'] ?? '(no definido)'));
@@ -750,7 +750,7 @@ if (!empty($installedplugins)) {
     }
 }
 
-// 4.7b Auditoria v4.5 de plugins redundantes/obsoletos, directorios de plugins invalidos (sin version.php), basura editpdf y retencion de logs/BD.
+// 4.7b Auditoria v4.6 de plugins redundantes/obsoletos, directorios de plugins invalidos (sin version.php), basura editpdf y retencion de logs/BD.
 $invalidplugindirs = scan_invalid_plugin_directories($moodleroot);
 $storageaudit = audit_obsolete_plugins_and_storage($moodleroot, $dataroot, $currentphp, $runsasroot, $webuser);
 if (!empty($invalidplugindirs)) {
@@ -760,7 +760,7 @@ if (!empty($invalidplugindirs)) {
 }
 if (!empty($storageaudit['alerts'])) {
     out_separator();
-    out_line("Auditoria de limpieza profunda y plugins redundantes/invalidos (v4.5):");
+    out_line("Auditoria de limpieza profunda y plugins redundantes/invalidos (v4.6):");
     foreach ($storageaudit['alerts'] as $al) {
         out_line("  - {$al}");
         $preflightwarnings[] = $al;
@@ -1155,12 +1155,27 @@ foreach ($hops as $hopidx => $hop) {
     //      y migrar analytics/predictionsprocessor si mlbackend_php fue removido en Moodle 5.3+.
     $quarantineddirs = quarantine_invalid_plugin_directories($moodleroot, $backupdir);
     foreach ($quarantineddirs as $qmsg) {
-        out_line_safe("  [Cuarentena plugins v4.5] {$qmsg}", $useinlinebar);
+        out_line_safe("  [Cuarentena plugins v4.6] {$qmsg}", $useinlinebar);
     }
     if (version_compare($hop['major_minor'], '5.0', '>=')) {
         $patchedmods = remediate_deprecated_plugin_features_5x($moodleroot, $hopphp, $backupdir);
         foreach ($patchedmods as $pm) {
             out_line_safe("  [Compat 5.x] {$pm}", $useinlinebar);
+        }
+    }
+    if (version_compare($hop['major_minor'], '5.1', '>=')) {
+        [$compok, $compnotes] = ensure_moodle_composer_vendor($moodleroot, $backupdir, $hopphp, $runsasroot, $webuser);
+        foreach ($compnotes as $cn) {
+            out_line_safe("  [Composer] {$cn}", $useinlinebar);
+        }
+        if (!$compok) {
+            finish_progress_bar($useinlinebar);
+            out_problem(
+                "ERROR CRITICO en salto {$stepnum} (Moodle {$hop['major_minor']}): la validacion/reconstruccion de Composer/vendor fallo.\n" .
+                "El modo mantenimiento permanece ACTIVO para evitar HTTP 500 (InstalledVersions::getAllRawData).\n" .
+                "Respaldo de vendor/ y scripts de rollback en: {$backupdir}"
+            );
+            exit(1);
         }
     }
     if (version_compare($hop['major_minor'], '5.3', '>=')) {
@@ -1227,10 +1242,10 @@ if ($runsasroot && version_compare($activever['major_minor'], '5.1', '>=')) {
     }
 }
 
-// 8b. Limpieza profunda v4.5 post-upgrade (plugins redundantes, temporales editpdf, temp/backup, logs, VACUUM).
+// 8b. Limpieza profunda v4.6 post-upgrade (plugins redundantes, temporales editpdf, temp/backup, logs, VACUUM).
 $deepcleanreport = [];
 if (!$opts['skip_deep_clean']) {
-    out_line_safe("  [Limpieza profunda v4.5] Auditando plugins redundantes, temporales y retencion de BD...", $useinlinebar);
+    out_line_safe("  [Limpieza profunda v4.6] Auditando plugins redundantes, temporales y retencion de BD...", $useinlinebar);
     $deepcleanreport = run_upgrade_deep_cleanup(
         $moodleroot,
         $dataroot,
@@ -1242,7 +1257,7 @@ if (!$opts['skip_deep_clean']) {
         $opts
     );
     foreach ($deepcleanreport as $dline) {
-        out_line_safe("  [Limpieza v4.5] {$dline}", $useinlinebar);
+        out_line_safe("  [Limpieza v4.6] {$dline}", $useinlinebar);
     }
 }
 
@@ -1252,7 +1267,7 @@ if (!$opts['keep_maintenance']) {
 
 finish_progress_bar($useinlinebar);
 out_separator();
-out_heading("ACTUALIZACION COMPLETADA EXITOSAMENTE [v4.5]");
+out_heading("ACTUALIZACION COMPLETADA EXITOSAMENTE [v4.6]");
 out_line("Version inicial        : {$currentver['release']}");
 out_line("Version final          : {$activever['release']}");
 out_line("Moodledata preservado  : {$dataroot} (intacto)");
@@ -1269,7 +1284,7 @@ if ($crossingtopublic) {
     }
 }
 if (!empty($deepcleanreport)) {
-    out_line("Limpieza profunda v4.5:");
+    out_line("Limpieza profunda v4.6:");
     foreach ($deepcleanreport as $dline) {
         out_line("  - {$dline}");
     }
@@ -2618,7 +2633,7 @@ function backup_database_secure(array $cfg, string $backupdir, string $tag): arr
             $env = array_merge($_ENV, ['PGPASSFILE' => $pgpass]);
             [$code, , $err] = run_external_capture($cmd, null, $env);
 
-            // Fallback automatico v4.5: si pg_dump falla por tablas sin permiso para $CFG->dbuser
+            // Fallback automatico v4.6: si pg_dump falla por tablas sin permiso para $CFG->dbuser
             // (ej. tablas institucionales creadas por 'postgres'), reintentar como usuario sistema 'postgres'
             // en PostgreSQL local cuando el orquestador corre como root, escribiendo stdout directo al dumpfile.
             $isPermDenied = preg_match('/permission denied|permiso denegado/i', $err) === 1;
@@ -4379,6 +4394,284 @@ function quarantine_invalid_plugin_directories(string $moodleroot, string $backu
  * @param string $webuser
  * @return string|null Mensaje de remediacion si se aplico, o null si no era necesario.
  */
+/**
+ * Valida que vendor/autoload.php carga limpio bajo $phpbin y expone Composer\InstalledVersions::getAllRawData().
+ *
+ * @param string $moodleroot
+ * @param string $phpbin
+ * @return bool
+ */
+function validate_moodle_composer_runtime(string $moodleroot, string $phpbin): bool {
+    $autoload = rtrim($moodleroot, '/') . '/vendor/autoload.php';
+    if (!is_file($autoload)) {
+        return false;
+    }
+    $codeSnippet = 'require $argv[1]; exit((class_exists("Composer\\\\InstalledVersions") && method_exists("Composer\\\\InstalledVersions", "getAllRawData")) ? 0 : 1);';
+    [$code] = run_external_capture([$phpbin, '-r', $codeSnippet, '--', $autoload]);
+    return $code === 0;
+}
+
+/**
+ * Obtiene la version de un binario composer.phar ejecutandolo con $phpbin.
+ *
+ * @param string $phpbin
+ * @param string $composerbin
+ * @return string|null
+ */
+function get_composer_binary_version(string $phpbin, string $composerbin): ?string {
+    if (!is_file($composerbin)) {
+        return null;
+    }
+    [$code, $out] = run_external_capture([$phpbin, $composerbin, '--version', '--no-ansi']);
+    if ($code === 0 && preg_match('/Composer\s+version\s+(\d+\.\d+\.\d+)/i', $out, $m)) {
+        return $m[1];
+    }
+    return null;
+}
+
+/**
+ * Garantiza un binario Composer >= 2.7.0 en /usr/local/bin/composer (evitando paquetes apt viejos como 2.0.9).
+ * Descarga el instalador oficial y verifica su firma SHA-384 desde composer.github.io/installer.sig.
+ *
+ * @param string $phpbin
+ * @param bool $runsasroot
+ * @return array{0: string|null, 1: string|null, 2: string[]} [ruta_composer, version, notas]
+ */
+function ensure_modern_composer_binary(string $phpbin, bool $runsasroot): array {
+    $minver = '2.7.0';
+    $notes = [];
+    $candidates = [];
+    if (is_file('/usr/local/bin/composer')) {
+        $candidates[] = '/usr/local/bin/composer';
+    }
+    $found = find_binary('composer');
+    if ($found !== null && !in_array($found, $candidates, true)) {
+        $candidates[] = $found;
+    }
+
+    $oldver = null;
+    $oldbin = null;
+    foreach ($candidates as $cand) {
+        $ver = get_composer_binary_version($phpbin, $cand);
+        if ($ver !== null && version_compare($ver, $minver, '>=')) {
+            return [$cand, $ver, $notes];
+        }
+        if ($ver !== null && $oldver === null) {
+            $oldver = $ver;
+            $oldbin = $cand;
+        }
+    }
+
+    if (!$runsasroot) {
+        $detail = $oldver !== null
+            ? "Composer detectado en {$oldbin} es obsoleto ({$oldver} < {$minver})."
+            : "Composer >= {$minver} no encontrado.";
+        $notes[] = "ERROR: {$detail} Ejecute como root para instalar Composer oficial en /usr/local/bin/composer (NO use 'apt install composer').";
+        return [null, $oldver, $notes];
+    }
+
+    if ($oldver !== null) {
+        $notes[] = "Composer en {$oldbin} es obsoleto ({$oldver} < {$minver}, incompatible con Moodle 5.3); instalando Composer oficial en /usr/local/bin/composer...";
+    } else {
+        $notes[] = "Composer no encontrado; instalando Composer oficial (>= {$minver}) en /usr/local/bin/composer...";
+    }
+
+    $curl = find_binary('curl');
+    $tmpSetup = tempnam(sys_get_temp_dir(), 'composer_setup_');
+    if ($tmpSetup === false) {
+        $notes[] = "ERROR: No se pudo crear archivo temporal para descargar composer-setup.php.";
+        return [null, $oldver, $notes];
+    }
+
+    try {
+        // 1. Obtener firma SHA-384 oficial y script instalador.
+        $expectedSig = '';
+        if ($curl !== null) {
+            [$sc, $sout] = run_external_capture([$curl, '-fsSL', '--connect-timeout', '15', '--max-time', '30', 'https://composer.github.io/installer.sig']);
+            if ($sc === 0) {
+                $expectedSig = trim($sout);
+            }
+            [$ic, , $ierr] = run_external_capture([$curl, '-fsSL', '--connect-timeout', '15', '--max-time', '60', '-o', $tmpSetup, 'https://getcomposer.org/installer']);
+            if ($ic !== 0) {
+                $notes[] = "ERROR: No se pudo descargar getcomposer.org/installer (" . extract_error_summary($ierr, 160) . ").";
+                return [null, $oldver, $notes];
+            }
+        } else {
+            [$sc, $sout] = run_external_capture([$phpbin, '-r', 'echo trim((string)@file_get_contents("https://composer.github.io/installer.sig"));']);
+            if ($sc === 0) {
+                $expectedSig = trim($sout);
+            }
+            [$ic, , $ierr] = run_external_capture([$phpbin, '-r', 'exit(@copy("https://getcomposer.org/installer", $argv[1]) ? 0 : 1);', '--', $tmpSetup]);
+            if ($ic !== 0) {
+                $notes[] = "ERROR: No se pudo descargar getcomposer.org/installer via PHP (" . extract_error_summary($ierr, 160) . ").";
+                return [null, $oldver, $notes];
+            }
+        }
+
+        $actualSig = is_file($tmpSetup) ? (string)hash_file('sha384', $tmpSetup) : '';
+        if ($expectedSig === '' || !hash_equals($expectedSig, $actualSig)) {
+            $notes[] = "ERROR: Fallo la verificacion de firma SHA-384 del instalador oficial de Composer.";
+            return [null, $oldver, $notes];
+        }
+
+        [$instCode, , $instErr] = run_external_capture([
+            $phpbin,
+            $tmpSetup,
+            '--2',
+            '--install-dir=/usr/local/bin',
+            '--filename=composer',
+            '--quiet',
+        ]);
+        if ($instCode !== 0 || !is_file('/usr/local/bin/composer')) {
+            $notes[] = "ERROR: Instalador oficial de Composer fallo (exit {$instCode}): " . extract_error_summary($instErr, 180);
+            return [null, $oldver, $notes];
+        }
+        @chmod('/usr/local/bin/composer', 0755);
+        $newver = get_composer_binary_version($phpbin, '/usr/local/bin/composer');
+        if ($newver === null || version_compare($newver, $minver, '<')) {
+            $notes[] = "ERROR: Composer instalado en /usr/local/bin/composer no cumple >= {$minver} (obtenido: " . ($newver ?? 'desconocido') . ").";
+            return [null, $newver, $notes];
+        }
+        $notes[] = "Composer {$newver} instalado y verificado (SHA-384 OK) en /usr/local/bin/composer.";
+        return ['/usr/local/bin/composer', $newver, $notes];
+    } finally {
+        @unlink($tmpSetup);
+    }
+}
+
+/**
+ * Valida y, si es necesario, reconstruye vendor/ de Moodle 5.1-5.3+ con Composer >= 2.7 como usuario web.
+ * Guardrails incorporados tras incidente real:
+ *  - Nunca ejecuta 'composer uninstall' ni 'apt install composer' (2.0.9 obsoleto).
+ *  - Respalda vendor/ roto antes de reconstruir.
+ *  - Alinea permisos chown -R <webuser>:<webuser> y ejecuta composer install como <webuser> (nunca root).
+ *  - Verifica runtime real: Composer\InstalledVersions::getAllRawData().
+ *
+ * @param string $moodleroot
+ * @param string $backupdir
+ * @param string $phpbin
+ * @param bool $runsasroot
+ * @param string $webuser
+ * @return array{0: bool, 1: string[]} [ok, notas]
+ */
+function ensure_moodle_composer_vendor(
+    string $moodleroot,
+    string $backupdir,
+    string $phpbin,
+    bool $runsasroot,
+    string $webuser
+): array {
+    $cleanroot = rtrim($moodleroot, '/');
+    if (!is_file($cleanroot . '/composer.json') || !is_file($cleanroot . '/composer.lock')) {
+        return [true, []];
+    }
+
+    $notes = [];
+    $vendordir = $cleanroot . '/vendor';
+    $chownbin = find_binary('chown');
+
+    // Si vendor/ ya existe y pasa la validacion de runtime, asegurar ownership consistente
+    // y garantizar Composer >= 2.7 en /usr/local/bin/composer para futuras actualizaciones de plugins.
+    if (validate_moodle_composer_runtime($cleanroot, $phpbin)) {
+        if ($runsasroot && $webuser !== '' && $webuser !== 'root' && is_dir($vendordir) && $chownbin !== null) {
+            $owneruid = @fileowner($vendordir);
+            if ($owneruid === 0) {
+                run_external_capture([$chownbin, '-R', "{$webuser}:{$webuser}", $vendordir]);
+                $notes[] = "Permisos de vendor/ alineados a {$webuser}:{$webuser} (runtime Composer valido).";
+            }
+        }
+        if ($runsasroot) {
+            [$cbin, $cver, $cnotes] = ensure_modern_composer_binary($phpbin, true);
+            foreach ($cnotes as $cn) {
+                $notes[] = $cn;
+            }
+            if ($cbin !== null && $cver !== null && empty($cnotes)) {
+                $notes[] = "Composer {$cver} ({$cbin}) y runtime vendor/ verificados OK.";
+            }
+        }
+        return [true, $notes];
+    }
+
+    $notes[] = "Runtime de Composer/vendor ausente o incompatible (InstalledVersions::getAllRawData); reconstruyendo de forma segura...";
+
+    // 1. Asegurar binario Composer >= 2.7.0 (instalador oficial, nunca apt 2.0.9).
+    [$composerbin, $composerver, $binnotes] = ensure_modern_composer_binary($phpbin, $runsasroot);
+    foreach ($binnotes as $bn) {
+        $notes[] = $bn;
+    }
+    if ($composerbin === null) {
+        return [false, $notes];
+    }
+
+    // 2. Respaldar vendor/ previo si existia (sin borrar ni usar 'composer uninstall').
+    if (is_dir($vendordir)) {
+        $vendorbak = rtrim($backupdir, '/') . '/vendor_backup_' . date('Ymd_His');
+        if (@rename($vendordir, $vendorbak)) {
+            $notes[] = "Respaldo de vendor/ previo movido a {$vendorbak}.";
+        } else {
+            // Fallback entre filesystems distintos (ej. /var/www -> /var/backups en otra particion).
+            $mvbin = find_binary('mv');
+            if ($mvbin !== null) {
+                [$mvcode] = run_external_capture([$mvbin, $vendordir, $vendorbak]);
+                if ($mvcode === 0) {
+                    $notes[] = "Respaldo de vendor/ previo movido a {$vendorbak}.";
+                }
+            }
+        }
+    }
+
+    // 3. Crear vendor/ y alinear ownership a $webuser antes de ejecutar composer install.
+    if (!is_dir($vendordir)) {
+        @mkdir($vendordir, 0755, true);
+    }
+    $composerhome = sys_get_temp_dir() . '/moodle_composer_home_' . preg_replace('/[^a-zA-Z0-9._-]/', '_', $webuser ?: 'web');
+    if (!is_dir($composerhome)) {
+        @mkdir($composerhome, 0750, true);
+    }
+    if ($runsasroot && $webuser !== '' && $webuser !== 'root' && $chownbin !== null) {
+        run_external_capture([$chownbin, '-R', "{$webuser}:{$webuser}", $vendordir, $composerhome]);
+        run_external_capture([$chownbin, "{$webuser}:{$webuser}", $cleanroot . '/composer.json', $cleanroot . '/composer.lock']);
+    }
+
+    // 4. Ejecutar composer install --no-dev --classmap-authoritative como usuario web (nunca root).
+    $rawcmd = [
+        $phpbin,
+        '-d', 'memory_limit=-1',
+        $composerbin,
+        'install',
+        '--no-dev',
+        '--classmap-authoritative',
+        '--no-interaction',
+        '--no-progress',
+        '--working-dir=' . $cleanroot,
+    ];
+    $env = array_merge($_ENV, [
+        'COMPOSER_HOME' => $composerhome,
+        'COMPOSER_NO_INTERACTION' => '1',
+        'COMPOSER_PROCESS_TIMEOUT' => '600',
+    ]);
+    $cmd = build_delegated_cmd($rawcmd, $runsasroot, $webuser);
+    [$ccode, , $cerr] = run_external_capture($cmd, $cleanroot, $env);
+
+    if ($runsasroot && $webuser !== '' && $webuser !== 'root' && $chownbin !== null && is_dir($vendordir)) {
+        run_external_capture([$chownbin, '-R', "{$webuser}:{$webuser}", $vendordir]);
+    }
+
+    if ($ccode !== 0) {
+        $notes[] = "ERROR: composer install fallo (exit {$ccode}): " . extract_error_summary($cerr, 220);
+        return [false, $notes];
+    }
+
+    // 5. Validar runtime final de Composer\InstalledVersions::getAllRawData().
+    if (!validate_moodle_composer_runtime($cleanroot, $phpbin)) {
+        $notes[] = "ERROR: Tras composer install, vendor/autoload.php sigue sin exponer Composer\\InstalledVersions::getAllRawData().";
+        return [false, $notes];
+    }
+
+    $notes[] = "vendor/ reconstruido y validado correctamente con Composer {$composerver} como '{$webuser}' (InstalledVersions::getAllRawData OK).";
+    return [true, $notes];
+}
+
 function remediate_analytics_mlbackend_53(string $moodleroot, string $phpbin, bool $runsasroot, string $webuser): ?string {
     $cleanroot = rtrim($moodleroot, '/');
     $hasphpbackend = is_file($cleanroot . '/public/lib/mlbackend/php/classes/processor.php')
@@ -6135,7 +6428,7 @@ Respaldos, /public y tmux:
   --allow-os-upgrade               Junto con --auto-fix-preflight, autoriza actualizacion mayor de distribucion (Ubuntu
                                    do-release-upgrade LTS) si el SO actual es EOL; sale con codigo 10 pidiendo reinicio.
 
-Limpieza profunda y plugins redundantes/invalidos (v4.5):
+Limpieza profunda y plugins redundantes/invalidos (v4.6):
   --skip-deep-clean                Desactiva la limpieza profunda post-upgrade (temporales editpdf, temp/backup, logs, VACUUM).
   --remove-obsolete-plugins        Desinstala plugins redundantes detectados (ej. assignfeedback_editpdfplus), respalda su
                                    codigo en <backup-dir>/removed_plugins/ y purga sus archivos huerfanos via File API.
