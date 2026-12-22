@@ -360,7 +360,7 @@ $runsasroot = ($euid === 0);
 // -----------------------------------------------------------------------------
 // 3. Descubrir ultima version estable y calcular ruta de saltos obligatorios.
 // -----------------------------------------------------------------------------
-out_heading("Actualizador Automatico de Moodle v4.4 [" . ($isdryrun ? 'SIMULACION --dry-run' : 'EJECUCION REAL --execute') . "]");
+out_heading("Actualizador Automatico de Moodle v4.5 [" . ($isdryrun ? 'SIMULACION --dry-run' : 'EJECUCION REAL --execute') . "]");
 out_line("Directorio Moodle      : {$moodleroot}");
 out_line("Version instalada      : {$currentver['release']} (branch {$currentver['branch']} / version {$currentver['version']})");
 out_line("Sitio (\$CFG->wwwroot)  : " . ($cfg['wwwroot'] ?? '(no definido)'));
@@ -750,7 +750,7 @@ if (!empty($installedplugins)) {
     }
 }
 
-// 4.7b Auditoria v4.4 de plugins redundantes/obsoletos, directorios de plugins invalidos (sin version.php), basura editpdf y retencion de logs/BD.
+// 4.7b Auditoria v4.5 de plugins redundantes/obsoletos, directorios de plugins invalidos (sin version.php), basura editpdf y retencion de logs/BD.
 $invalidplugindirs = scan_invalid_plugin_directories($moodleroot);
 $storageaudit = audit_obsolete_plugins_and_storage($moodleroot, $dataroot, $currentphp, $runsasroot, $webuser);
 if (!empty($invalidplugindirs)) {
@@ -760,7 +760,7 @@ if (!empty($invalidplugindirs)) {
 }
 if (!empty($storageaudit['alerts'])) {
     out_separator();
-    out_line("Auditoria de limpieza profunda y plugins redundantes/invalidos (v4.4):");
+    out_line("Auditoria de limpieza profunda y plugins redundantes/invalidos (v4.5):");
     foreach ($storageaudit['alerts'] as $al) {
         out_line("  - {$al}");
         $preflightwarnings[] = $al;
@@ -1155,7 +1155,7 @@ foreach ($hops as $hopidx => $hop) {
     //      y migrar analytics/predictionsprocessor si mlbackend_php fue removido en Moodle 5.3+.
     $quarantineddirs = quarantine_invalid_plugin_directories($moodleroot, $backupdir);
     foreach ($quarantineddirs as $qmsg) {
-        out_line_safe("  [Cuarentena plugins v4.4] {$qmsg}", $useinlinebar);
+        out_line_safe("  [Cuarentena plugins v4.5] {$qmsg}", $useinlinebar);
     }
     if (version_compare($hop['major_minor'], '5.0', '>=')) {
         $patchedmods = remediate_deprecated_plugin_features_5x($moodleroot, $hopphp, $backupdir);
@@ -1227,10 +1227,10 @@ if ($runsasroot && version_compare($activever['major_minor'], '5.1', '>=')) {
     }
 }
 
-// 8b. Limpieza profunda v4.4 post-upgrade (plugins redundantes, temporales editpdf, temp/backup, logs, VACUUM).
+// 8b. Limpieza profunda v4.5 post-upgrade (plugins redundantes, temporales editpdf, temp/backup, logs, VACUUM).
 $deepcleanreport = [];
 if (!$opts['skip_deep_clean']) {
-    out_line_safe("  [Limpieza profunda v4.4] Auditando plugins redundantes, temporales y retencion de BD...", $useinlinebar);
+    out_line_safe("  [Limpieza profunda v4.5] Auditando plugins redundantes, temporales y retencion de BD...", $useinlinebar);
     $deepcleanreport = run_upgrade_deep_cleanup(
         $moodleroot,
         $dataroot,
@@ -1242,7 +1242,7 @@ if (!$opts['skip_deep_clean']) {
         $opts
     );
     foreach ($deepcleanreport as $dline) {
-        out_line_safe("  [Limpieza v4.4] {$dline}", $useinlinebar);
+        out_line_safe("  [Limpieza v4.5] {$dline}", $useinlinebar);
     }
 }
 
@@ -1252,7 +1252,7 @@ if (!$opts['keep_maintenance']) {
 
 finish_progress_bar($useinlinebar);
 out_separator();
-out_heading("ACTUALIZACION COMPLETADA EXITOSAMENTE [v4.4]");
+out_heading("ACTUALIZACION COMPLETADA EXITOSAMENTE [v4.5]");
 out_line("Version inicial        : {$currentver['release']}");
 out_line("Version final          : {$activever['release']}");
 out_line("Moodledata preservado  : {$dataroot} (intacto)");
@@ -1269,7 +1269,7 @@ if ($crossingtopublic) {
     }
 }
 if (!empty($deepcleanreport)) {
-    out_line("Limpieza profunda v4.4:");
+    out_line("Limpieza profunda v4.5:");
     foreach ($deepcleanreport as $dline) {
         out_line("  - {$dline}");
     }
@@ -2618,7 +2618,7 @@ function backup_database_secure(array $cfg, string $backupdir, string $tag): arr
             $env = array_merge($_ENV, ['PGPASSFILE' => $pgpass]);
             [$code, , $err] = run_external_capture($cmd, null, $env);
 
-            // Fallback automatico v4.4: si pg_dump falla por tablas sin permiso para $CFG->dbuser
+            // Fallback automatico v4.5: si pg_dump falla por tablas sin permiso para $CFG->dbuser
             // (ej. tablas institucionales creadas por 'postgres'), reintentar como usuario sistema 'postgres'
             // en PostgreSQL local cuando el orquestador corre como root, escribiendo stdout directo al dumpfile.
             $isPermDenied = preg_match('/permission denied|permiso denegado/i', $err) === 1;
@@ -6135,7 +6135,7 @@ Respaldos, /public y tmux:
   --allow-os-upgrade               Junto con --auto-fix-preflight, autoriza actualizacion mayor de distribucion (Ubuntu
                                    do-release-upgrade LTS) si el SO actual es EOL; sale con codigo 10 pidiendo reinicio.
 
-Limpieza profunda y plugins redundantes/invalidos (v4.4):
+Limpieza profunda y plugins redundantes/invalidos (v4.5):
   --skip-deep-clean                Desactiva la limpieza profunda post-upgrade (temporales editpdf, temp/backup, logs, VACUUM).
   --remove-obsolete-plugins        Desinstala plugins redundantes detectados (ej. assignfeedback_editpdfplus), respalda su
                                    codigo en <backup-dir>/removed_plugins/ y purga sus archivos huerfanos via File API.

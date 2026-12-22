@@ -333,7 +333,7 @@ Control de lotes, filtros, progreso y tmux:
   --tmux-detach               Junto con --tmux, lanza la sesion en segundo plano sin adjuntar la terminal.
   -v, --verbose               Muestra el detalle item por item devuelto por reset_course_userdata().
 
-Limpieza profunda (v4.4 — activa por defecto al reiniciar cursos):
+Limpieza profunda (v4.5 — activa por defecto al reiniciar cursos):
   --skip-deep-clean           Desactiva la limpieza profunda de artefactos residuales (editpdf/editpdfplus,
                               temporales tmp_jpg_to_pdf, papelera del curso y temp/backup > 24h).
   --empty-trash               Ejecuta la tarea oficial file_trash_cleanup_task al finalizar el lote.
@@ -1139,7 +1139,7 @@ foreach ($pendingcourses as $course) {
 finish_progress_bar($useinlinebar);
 
 // -----------------------------------------------------------------------------
-// 8b. Limpieza profunda v4.4 (residuales editpdf/editpdfplus, recyclebin, temp/backup).
+// 8b. Limpieza profunda v4.5 (residuales editpdf/editpdfplus, recyclebin, temp/backup).
 // -----------------------------------------------------------------------------
 $deepcleanstats = null;
 if ($deepcleanenabled && !$circuitbreakertriggered && !$stoprequested) {
@@ -1147,8 +1147,8 @@ if ($deepcleanenabled && !$circuitbreakertriggered && !$stoprequested) {
     if (!empty($targetcids)) {
         cli_separator();
         cli_heading($isdryrun
-            ? "Auditoria de limpieza profunda v4.4 [DRY-RUN]"
-            : "Ejecutando limpieza profunda v4.4 [EJECUCION REAL]");
+            ? "Auditoria de limpieza profunda v4.5 [DRY-RUN]"
+            : "Ejecutando limpieza profunda v4.5 [EJECUCION REAL]");
         $deepcleanstats = run_course_deep_cleanup($targetcids, $isdryrun, $emptytrash);
     }
 }
@@ -1160,7 +1160,7 @@ $totaltime = microtime(true) - $globalstart;
 $peakrammb = round(memory_get_peak_usage(true) / 1048576, 1);
 
 cli_separator();
-cli_heading("Resumen final [{$modebanner}] [v4.4]");
+cli_heading("Resumen final [{$modebanner}] [v4.5]");
 cli_writeln("Cursos procesados     : {$processed} / {$totaltoprocess}");
 cli_writeln("  - OK                : {$countok}");
 cli_writeln("  - WARN (modulos)    : {$countwarn}");
@@ -1630,6 +1630,17 @@ function release_iteration_memory(int $courseid): void {
  * @param bool $unicode Si true usa bloques Unicode; si false usa ASCII (#/-).
  * @return string
  */
+function safe_strimwidth(string $text, int $width, string $marker = '...'): string {
+    if (function_exists('mb_strimwidth')) {
+        return mb_strimwidth($text, 0, $width, $marker, 'UTF-8');
+    }
+    if (strlen($text) <= $width) {
+        return $text;
+    }
+    $cut = max(0, $width - strlen($marker));
+    return substr($text, 0, $cut) . ($cut > 0 ? $marker : '');
+}
+
 function build_progress_bar(float $percent, int $width = 24, bool $unicode = true): string {
     $clamped = max(0.0, min(100.0, $percent));
     $filled = (int)round(($clamped / 100.0) * $width);
@@ -1705,7 +1716,7 @@ function render_progress_bar(
         static $spinidx = 0;
         $frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
         $spin = $frames[$spinidx++ % count($frames)];
-        $shortdisplay = mb_strimwidth($shortname, 0, 22, '...');
+        $shortdisplay = safe_strimwidth($shortname, 22, '...');
         $line = sprintf(
             "\r\033[K%s %s %5.1f%% [%0{$width}d/%d] | OK:%d W:%d E:%d | ETA:%-10s | RAM:%5.1fMB | ID:%d (%s) %s",
             $spin,
@@ -1727,7 +1738,7 @@ function render_progress_bar(
         return;
     }
 
-    $shortdisplay = mb_strimwidth($shortname, 0, 24, '...');
+    $shortdisplay = safe_strimwidth($shortname, 24, '...');
     $line = sprintf(
         "%s %5.1f%% [%0{$width}d/%d] | ID:%-6d | %-24s | %6.2fs | ETA:%-10s | RAM:%6.1fMB | %s",
         $bar,
@@ -2032,7 +2043,7 @@ function remove_temp_path_recursive(string $path): bool {
 }
 
 /**
- * Limpieza profunda v4.4 post-reinicio de cursos via File API oficial de Moodle.
+ * Limpieza profunda v4.5 post-reinicio de cursos via File API oficial de Moodle.
  *
  * Conserva intactos los recursos docentes (mod_resource, mod_folder, mod_label, etc.)
  * y purga unicamente artefactos residuales de entregas/editpdf/editpdfplus, papelera

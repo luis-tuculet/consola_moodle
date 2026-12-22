@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# consola_moodle [v4.4] — Lanzador global para moodle_cli_console.php (Moodle 5.x)
+# consola_moodle [v4.5] — Lanzador global para moodle_cli_console.php (Moodle 5.x)
 # Desarrollado por la Dirección de Entornos Virtuales de la Universidad Nacional de Moreno
 # Repositorio oficial: https://github.com/luis-tuculet/consola_moodle.git
 #
@@ -20,7 +20,7 @@
 # ==============================================================================
 set -euo pipefail
 
-SUITE_VERSION="4.4"
+SUITE_VERSION="4.5"
 GITHUB_REPO="${CONSOLA_MOODLE_REPO:-luis-tuculet/consola_moodle}"
 GITHUB_BRANCH="${CONSOLA_MOODLE_BRANCH:-main}"
 CHECK_UPDATE=1
@@ -148,9 +148,50 @@ fi
 
 CONSOLE_SCRIPT="$MOODLE_ROOT_RESOLVED/admin/cli/moodle_cli_console.php"
 
-# 2. Detectar binario PHP CLI.
-PHP_BIN="${PHP_CLI:-$(command -v php || true)}"
-if [[ -z "$PHP_BIN" || ! -x "$PHP_BIN" ]]; then
+# 2. Detectar binario PHP CLI compatible con Moodle (preferir 8.3/8.4/8.2 con mbstring sobre 8.5 o binarios sin mbstring).
+detect_best_php_bin() {
+    if [[ -n "${PHP_CLI:-}" && -x "${PHP_CLI:-}" ]]; then
+        printf '%s\n' "$PHP_CLI"
+        return 0
+    fi
+
+    local default_php
+    default_php="$(command -v php || true)"
+
+    php_is_moodle_ready() {
+        local bin="$1"
+        [[ -x "$bin" ]] || return 1
+        "$bin" -r 'exit((version_compare(PHP_VERSION, "8.1.0", ">=") && version_compare(PHP_VERSION, "8.5.0", "<") && extension_loaded("mbstring")) ? 0 : 1);' >/dev/null 2>&1
+    }
+
+    if [[ -n "$default_php" ]] && php_is_moodle_ready "$default_php"; then
+        printf '%s\n' "$default_php"
+        return 0
+    fi
+
+    local cand
+    for cand in /usr/bin/php8.3 /usr/bin/php8.4 /usr/bin/php8.2 /usr/bin/php8.1 /usr/local/bin/php8.3 /usr/local/bin/php8.4; do
+        if php_is_moodle_ready "$cand"; then
+            printf '%s\n' "$cand"
+            return 0
+        fi
+    done
+
+    for cand in /usr/bin/php8.3 /usr/bin/php8.4 /usr/bin/php8.2 /usr/bin/php8.1; do
+        if [[ -x "$cand" ]]; then
+            printf '%s\n' "$cand"
+            return 0
+        fi
+    done
+
+    if [[ -n "$default_php" && -x "$default_php" ]]; then
+        printf '%s\n' "$default_php"
+        return 0
+    fi
+    return 1
+}
+
+if ! PHP_BIN="$(detect_best_php_bin)"; then
     echo "Error: No se encontro el binario 'php' en PATH." >&2
     exit 1
 fi
@@ -304,7 +345,7 @@ if [[ "$NON_INTERACTIVE_ACTION" -eq 0 && -t 0 && -t 1 ]]; then
     if [[ "$USER_MODE_EXPLICIT" -eq 0 || "$TMUX_MODE_EXPLICIT" -eq 0 ]]; then
         echo ""
         echo "==============================================================================="
-        echo "  CONSOLA DE ADMINISTRACION CLI - MOODLE 5.0 - 5.3+ [v4.4]"
+        echo "  CONSOLA DE ADMINISTRACION CLI - MOODLE 5.0 - 5.3+ [v4.5]"
         echo "  Desarrollado por la Dirección de Entornos Virtuales de la Universidad Nacional de Moreno"
         echo "==============================================================================="
         echo "  Moodle detectado : $MOODLE_ROOT_RESOLVED"

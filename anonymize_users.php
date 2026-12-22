@@ -820,9 +820,9 @@ foreach ($pendingusers as $u) {
                 sprintf(
                     "  ID:%-7d | %-24s -> %-18s | %-30s -> %s",
                     $uid,
-                    mb_strimwidth($oldusername, 0, 24, '...'),
+                    safe_strimwidth($oldusername, 24, '...'),
                     $newusername,
-                    mb_strimwidth($oldemail, 0, 30, '...'),
+                    safe_strimwidth($oldemail, 30, '...'),
                     $newemail
                 )
             );
@@ -1225,6 +1225,17 @@ function release_periodic_memory(): void {
  * @param bool $unicode
  * @return string
  */
+function safe_strimwidth(string $text, int $width, string $marker = '...'): string {
+    if (function_exists('mb_strimwidth')) {
+        return mb_strimwidth($text, 0, $width, $marker, 'UTF-8');
+    }
+    if (strlen($text) <= $width) {
+        return $text;
+    }
+    $cut = max(0, $width - strlen($marker));
+    return substr($text, 0, $cut) . ($cut > 0 ? $marker : '');
+}
+
 function build_progress_bar(float $percent, int $width = 24, bool $unicode = true): string {
     $clamped = max(0.0, min(100.0, $percent));
     $filled = (int)round(($clamped / 100.0) * $width);
@@ -1295,7 +1306,7 @@ function render_progress_bar(
     $rammb = round(memory_get_usage(true) / 1048576, 1);
     $bar = build_progress_bar($percent, 24, $useinlinebar);
     $etastr = $eta === null ? 'calculando' : format_duration($eta);
-    $userdisplay = mb_strimwidth($newusername, 0, 20, '...');
+    $userdisplay = safe_strimwidth($newusername, 20, '...');
 
     if ($useinlinebar) {
         static $spinidx = 0;

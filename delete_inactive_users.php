@@ -339,7 +339,7 @@ Auditoria, control de lotes y rendimiento:
   --sleep-ms=INT                Pausa opcional en milisegundos entre cada usuario eliminado (ej. 50) para reducir carga BD.
   --plain-progress              Fuerza salida linea por linea con barra ASCII (desactiva barra dinamica en TTY).
 
-Limpieza profunda (v4.4 — activa por defecto al eliminar usuarios):
+Limpieza profunda (v4.5 — activa por defecto al eliminar usuarios):
   --skip-deep-clean             Desactiva la limpieza profunda de moodledata/sesiones/tokens post-eliminacion.
   --keep-course-submissions     Conserva entregas de tareas y adjuntos en cursos de los usuarios eliminados
                                 (solo purga archivos residuales de contexto de usuario).
@@ -1050,7 +1050,7 @@ if ($isexecute) {
 }
 
 // -----------------------------------------------------------------------------
-// 6b. Limpieza profunda v4.4 (moodledata vía File API + sesiones/tokens + trashdir).
+// 6b. Limpieza profunda v4.5 (moodledata vía File API + sesiones/tokens + trashdir).
 // -----------------------------------------------------------------------------
 $deepcleanstats = null;
 if ($deepcleanenabled && !$circuitbreakertriggered && !$stoprequested) {
@@ -1058,8 +1058,8 @@ if ($deepcleanenabled && !$circuitbreakertriggered && !$stoprequested) {
     if (!empty($targetuids) || $includealreadydeletedfiles) {
         cli_separator();
         cli_heading($isdryrun
-            ? "Auditoria de limpieza profunda v4.4 [DRY-RUN]"
-            : "Ejecutando limpieza profunda v4.4 [EJECUCION REAL]");
+            ? "Auditoria de limpieza profunda v4.5 [DRY-RUN]"
+            : "Ejecutando limpieza profunda v4.5 [EJECUCION REAL]");
         $deepcleanstats = run_user_deep_cleanup(
             $targetuids,
             $isdryrun,
@@ -1077,7 +1077,7 @@ $totaltime = microtime(true) - $globalstart;
 $peakrammb = round(memory_get_peak_usage(true) / 1048576, 1);
 
 cli_separator();
-cli_heading("Resumen final [{$modebanner}] [v4.4]");
+cli_heading("Resumen final [{$modebanner}] [v4.5]");
 cli_writeln("Usuarios evaluados    : {$processed} / {$totaltoprocess}");
 cli_writeln("  - " . ($isdryrun ? 'Candidatos (DRY-RUN)' : 'Eliminados (OK)     ') . " : {$countdeleted}");
 cli_writeln("  - Omitidos (SKIP)     : {$countskipped}");
@@ -1791,6 +1791,17 @@ function format_iso(int $ts, DateTimeZone $tz): string {
  * @param bool $unicode Si true usa bloques Unicode; si false usa ASCII (#/-).
  * @return string
  */
+function safe_strimwidth(string $text, int $width, string $marker = '...'): string {
+    if (function_exists('mb_strimwidth')) {
+        return mb_strimwidth($text, 0, $width, $marker, 'UTF-8');
+    }
+    if (strlen($text) <= $width) {
+        return $text;
+    }
+    $cut = max(0, $width - strlen($marker));
+    return substr($text, 0, $cut) . ($cut > 0 ? $marker : '');
+}
+
 function build_progress_bar(float $percent, int $width = 24, bool $unicode = true): string {
     $clamped = max(0.0, min(100.0, $percent));
     $filled = (int)round(($clamped / 100.0) * $width);
@@ -1868,7 +1879,7 @@ function render_progress_bar(
         static $spinidx = 0;
         $frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
         $spin = $frames[$spinidx++ % count($frames)];
-        $userdisplay = mb_strimwidth($username, 0, 20, '...');
+        $userdisplay = safe_strimwidth($username, 20, '...');
         $line = sprintf(
             "\r\033[K%s %s %5.1f%% [%0{$width}d/%d] | OK:%d S:%d E:%d | ETA:%-10s | RAM:%5.1fMB | ID:%d (%s) %s",
             $spin,
@@ -1890,7 +1901,7 @@ function render_progress_bar(
         return;
     }
 
-    $userdisplay = mb_strimwidth($username, 0, 22, '...');
+    $userdisplay = safe_strimwidth($username, 22, '...');
     $line = sprintf(
         "%s %5.1f%% [%0{$width}d/%d] | ID:%-7d | %-22s | Ult:%-10s | %5.2fs | ETA:%-10s | RAM:%6.1fMB | %s",
         $bar,

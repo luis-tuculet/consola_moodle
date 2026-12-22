@@ -437,7 +437,7 @@ function browse_script_list(
             $riskbadge = format_risk_badge($script['risk'], $usecolor);
             $tag = !empty($script['autodiscovered']) ? colorize(' (auto)', 'magenta', $usecolor) : '';
             $rel = $script['relpath'];
-            $desc = mb_strimwidth($script['description'], 0, 68, '...');
+            $desc = safe_strimwidth($script['description'], 68, '...');
 
             fwrite(
                 STDOUT,
@@ -824,7 +824,7 @@ function run_wizard_reset_category(
         $args[] = '--resume-file=' . trim($resumefile);
     }
 
-    $deepresp = prompt_line("Ejecutar limpieza profunda v4.4 (residuales editpdf/editpdfplus, recyclebin, temp/backup >24h)? [S/n]: ");
+    $deepresp = prompt_line("Ejecutar limpieza profunda v4.5 (residuales editpdf/editpdfplus, recyclebin, temp/backup >24h)? [S/n]: ");
     if ($deepresp === null) {
         return;
     }
@@ -1132,7 +1132,7 @@ function run_wizard_delete_inactive_users(
         $args[] = '--resume-file=' . trim($resumefile);
     }
 
-    $deepresp = prompt_line("Ejecutar limpieza profunda v4.4 (archivos/TPs de usuarios eliminados via File API + sesiones/tokens)? [S/n]: ");
+    $deepresp = prompt_line("Ejecutar limpieza profunda v4.5 (archivos/TPs de usuarios eliminados via File API + sesiones/tokens)? [S/n]: ");
     if ($deepresp === null) {
         return;
     }
@@ -1441,7 +1441,7 @@ function run_wizard_upgrade_moodle(
         }
     }
 
-    $deepupg = prompt_line("Ejecutar limpieza profunda v4.4 post-upgrade (cuarentena plugins invalidos, temporales editpdf, temp/backup, retencion logs 365d, VACUUM)? [S/n]: ");
+    $deepupg = prompt_line("Ejecutar limpieza profunda v4.5 post-upgrade (cuarentena plugins invalidos, temporales editpdf, temp/backup, retencion logs 365d, VACUUM)? [S/n]: ");
     if ($deepupg === null) {
         return;
     }
@@ -2159,7 +2159,7 @@ function print_main_header(array $siteinfo, array $catalog, bool $usecolor): voi
 
     fwrite(STDOUT, PHP_EOL);
     fwrite(STDOUT, colorize(str_repeat('=', 79), 'cyan', $usecolor) . PHP_EOL);
-    fwrite(STDOUT, colorize("  CONSOLA DE ADMINISTRACION CLI - MOODLE 5.0 - 5.3+ [v4.4]{$phartag}", 'bold', $usecolor) . PHP_EOL);
+    fwrite(STDOUT, colorize("  CONSOLA DE ADMINISTRACION CLI - MOODLE 5.0 - 5.3+ [v4.5]{$phartag}", 'bold', $usecolor) . PHP_EOL);
     fwrite(STDOUT, colorize("  " . UNM_DEV_WATERMARK, 'cyan', $usecolor) . PHP_EOL);
     fwrite(STDOUT, colorize(str_repeat('=', 79), 'cyan', $usecolor) . PHP_EOL);
     fwrite(STDOUT, "  Moodle        : {$siteinfo['release']}\n");
@@ -2212,6 +2212,35 @@ function flatten_catalog(array $catalog): array {
 }
 
 /**
+ * Recorta texto de forma segura aun cuando la extension mbstring no esta disponible.
+ *
+ * @param string $text
+ * @param int $width
+ * @param string $marker
+ * @return string
+ */
+function safe_strimwidth(string $text, int $width, string $marker = '...'): string {
+    if (function_exists('mb_strimwidth')) {
+        return mb_strimwidth($text, 0, $width, $marker, 'UTF-8');
+    }
+    if (strlen($text) <= $width) {
+        return $text;
+    }
+    $cut = max(0, $width - strlen($marker));
+    return substr($text, 0, $cut) . ($cut > 0 ? $marker : '');
+}
+
+/**
+ * Convierte a minusculas de forma segura aun sin extension mbstring.
+ *
+ * @param string $text
+ * @return string
+ */
+function safe_strtolower(string $text): string {
+    return function_exists('mb_strtolower') ? mb_strtolower($text, 'UTF-8') : strtolower($text);
+}
+
+/**
  * Busca scripts por nombre o descripcion (case-insensitive).
  *
  * @param array $catalog
@@ -2219,13 +2248,13 @@ function flatten_catalog(array $catalog): array {
  * @return array
  */
 function search_catalog(array $catalog, string $query): array {
-    $q = mb_strtolower($query);
+    $q = safe_strtolower($query);
     $matches = [];
     foreach ($catalog as $cat) {
         foreach ($cat['scripts'] as $sc) {
             if (
-                str_contains(mb_strtolower($sc['relpath']), $q) ||
-                str_contains(mb_strtolower($sc['description']), $q)
+                str_contains(safe_strtolower($sc['relpath']), $q) ||
+                str_contains(safe_strtolower($sc['description']), $q)
             ) {
                 $matches[] = $sc;
             }
