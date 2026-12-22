@@ -1,4 +1,4 @@
-﻿# Rebuilds moodle_5x_cli_scripts.zip and the self-contained Linux installer install_moodle_cli_suite.sh
+# Rebuilds moodle_5x_cli_scripts.zip and the self-contained Linux installer install_moodle_cli_suite.sh
 # Desarrollado por la Dirección de Entornos Virtuales de la Universidad Nacional de Moreno
 $ErrorActionPreference = 'Stop'
 
