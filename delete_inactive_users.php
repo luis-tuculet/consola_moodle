@@ -51,6 +51,22 @@ if (!defined('UNM_DEV_WATERMARK')) {
 if (!defined('UNM_DEV_WATERMARK_SHA256')) {
     define('UNM_DEV_WATERMARK_SHA256', '8ae2508807b0d0f925c3dd5172fe7911ccb90df6996f2d54ec08542c6ab8cbf8');
 }
+// Compatibilidad PHP 7.4+ (servidores legacy).
+if (!function_exists('str_contains')) {
+    function str_contains(string $haystack, string $needle): bool {
+        return $needle === '' || strpos($haystack, $needle) !== false;
+    }
+}
+if (!function_exists('str_starts_with')) {
+    function str_starts_with(string $haystack, string $needle): bool {
+        return $needle === '' || strncmp($haystack, $needle, strlen($needle)) === 0;
+    }
+}
+if (!function_exists('str_ends_with')) {
+    function str_ends_with(string $haystack, string $needle): bool {
+        return $needle === '' || substr($haystack, -strlen($needle)) === $needle;
+    }
+}
 if (!function_exists('unm_verify_watermark_integrity')) {
     function unm_verify_watermark_integrity(): void {
         if (
@@ -339,7 +355,7 @@ Auditoria, control de lotes y rendimiento:
   --sleep-ms=INT                Pausa opcional en milisegundos entre cada usuario eliminado (ej. 50) para reducir carga BD.
   --plain-progress              Fuerza salida linea por linea con barra ASCII (desactiva barra dinamica en TTY).
 
-Limpieza profunda (v4.6 — activa por defecto al eliminar usuarios):
+Limpieza profunda (v4.7 — activa por defecto al eliminar usuarios):
   --skip-deep-clean             Desactiva la limpieza profunda de moodledata/sesiones/tokens post-eliminacion.
   --keep-course-submissions     Conserva entregas de tareas y adjuntos en cursos de los usuarios eliminados
                                 (solo purga archivos residuales de contexto de usuario).
@@ -1050,7 +1066,7 @@ if ($isexecute) {
 }
 
 // -----------------------------------------------------------------------------
-// 6b. Limpieza profunda v4.6 (moodledata vía File API + sesiones/tokens + trashdir).
+// 6b. Limpieza profunda v4.7 (moodledata vía File API + sesiones/tokens + trashdir).
 // -----------------------------------------------------------------------------
 $deepcleanstats = null;
 if ($deepcleanenabled && !$circuitbreakertriggered && !$stoprequested) {
@@ -1058,8 +1074,8 @@ if ($deepcleanenabled && !$circuitbreakertriggered && !$stoprequested) {
     if (!empty($targetuids) || $includealreadydeletedfiles) {
         cli_separator();
         cli_heading($isdryrun
-            ? "Auditoria de limpieza profunda v4.6 [DRY-RUN]"
-            : "Ejecutando limpieza profunda v4.6 [EJECUCION REAL]");
+            ? "Auditoria de limpieza profunda v4.7 [DRY-RUN]"
+            : "Ejecutando limpieza profunda v4.7 [EJECUCION REAL]");
         $deepcleanstats = run_user_deep_cleanup(
             $targetuids,
             $isdryrun,
@@ -1077,7 +1093,7 @@ $totaltime = microtime(true) - $globalstart;
 $peakrammb = round(memory_get_peak_usage(true) / 1048576, 1);
 
 cli_separator();
-cli_heading("Resumen final [{$modebanner}] [v4.6]");
+cli_heading("Resumen final [{$modebanner}] [v4.7]");
 cli_writeln("Usuarios evaluados    : {$processed} / {$totaltoprocess}");
 cli_writeln("  - " . ($isdryrun ? 'Candidatos (DRY-RUN)' : 'Eliminados (OK)     ') . " : {$countdeleted}");
 cli_writeln("  - Omitidos (SKIP)     : {$countskipped}");

@@ -55,6 +55,22 @@ if (!defined('UNM_DEV_WATERMARK')) {
 if (!defined('UNM_DEV_WATERMARK_SHA256')) {
     define('UNM_DEV_WATERMARK_SHA256', '8ae2508807b0d0f925c3dd5172fe7911ccb90df6996f2d54ec08542c6ab8cbf8');
 }
+// Compatibilidad PHP 7.4+ (servidores legacy previos a migracion hacia Moodle 5.x).
+if (!function_exists('str_contains')) {
+    function str_contains(string $haystack, string $needle): bool {
+        return $needle === '' || strpos($haystack, $needle) !== false;
+    }
+}
+if (!function_exists('str_starts_with')) {
+    function str_starts_with(string $haystack, string $needle): bool {
+        return $needle === '' || strncmp($haystack, $needle, strlen($needle)) === 0;
+    }
+}
+if (!function_exists('str_ends_with')) {
+    function str_ends_with(string $haystack, string $needle): bool {
+        return $needle === '' || substr($haystack, -strlen($needle)) === $needle;
+    }
+}
 if (!function_exists('unm_verify_watermark_integrity')) {
     function unm_verify_watermark_integrity(): void {
         if (
@@ -824,7 +840,7 @@ function run_wizard_reset_category(
         $args[] = '--resume-file=' . trim($resumefile);
     }
 
-    $deepresp = prompt_line("Ejecutar limpieza profunda v4.6 (residuales editpdf/editpdfplus, recyclebin, temp/backup >24h)? [S/n]: ");
+    $deepresp = prompt_line("Ejecutar limpieza profunda v4.7 (residuales editpdf/editpdfplus, recyclebin, temp/backup >24h)? [S/n]: ");
     if ($deepresp === null) {
         return;
     }
@@ -1132,7 +1148,7 @@ function run_wizard_delete_inactive_users(
         $args[] = '--resume-file=' . trim($resumefile);
     }
 
-    $deepresp = prompt_line("Ejecutar limpieza profunda v4.6 (archivos/TPs de usuarios eliminados via File API + sesiones/tokens)? [S/n]: ");
+    $deepresp = prompt_line("Ejecutar limpieza profunda v4.7 (archivos/TPs de usuarios eliminados via File API + sesiones/tokens)? [S/n]: ");
     if ($deepresp === null) {
         return;
     }
@@ -1441,7 +1457,7 @@ function run_wizard_upgrade_moodle(
         }
     }
 
-    $deepupg = prompt_line("Ejecutar limpieza profunda v4.6 post-upgrade (cuarentena plugins invalidos, temporales editpdf, temp/backup, retencion logs 365d, VACUUM)? [S/n]: ");
+    $deepupg = prompt_line("Ejecutar limpieza profunda v4.7 post-upgrade (cuarentena plugins invalidos, temporales editpdf, temp/backup, retencion logs 365d, VACUUM)? [S/n]: ");
     if ($deepupg === null) {
         return;
     }
@@ -2159,7 +2175,7 @@ function print_main_header(array $siteinfo, array $catalog, bool $usecolor): voi
 
     fwrite(STDOUT, PHP_EOL);
     fwrite(STDOUT, colorize(str_repeat('=', 79), 'cyan', $usecolor) . PHP_EOL);
-    fwrite(STDOUT, colorize("  CONSOLA DE ADMINISTRACION CLI - MOODLE 5.0 - 5.3+ [v4.6]{$phartag}", 'bold', $usecolor) . PHP_EOL);
+    fwrite(STDOUT, colorize("  CONSOLA DE ADMINISTRACION CLI - MOODLE 5.0 - 5.3+ [v4.7]{$phartag}", 'bold', $usecolor) . PHP_EOL);
     fwrite(STDOUT, colorize("  " . UNM_DEV_WATERMARK, 'cyan', $usecolor) . PHP_EOL);
     fwrite(STDOUT, colorize(str_repeat('=', 79), 'cyan', $usecolor) . PHP_EOL);
     fwrite(STDOUT, "  Moodle        : {$siteinfo['release']}\n");
@@ -2521,7 +2537,7 @@ function show_session_history(array $sessionhistory, ?string $historyfile, bool 
  * @param string $default
  * @return string|null|false Null si usa valor por defecto de php.ini, false si se cancelo/EOF.
  */
-function prompt_memory_limit(bool $usecolor, string $default = ''): string|null|false {
+function prompt_memory_limit(bool $usecolor, string $default = '') {
     $hint = $default !== '' ? "Enter = {$default}" : "Enter = defecto php.ini";
     $val = prompt_line("Limite de memoria PHP -d memory_limit (ej. 512M, 2G; {$hint}): ");
     if ($val === null) {
@@ -2562,13 +2578,18 @@ function prompt_line(string $prompt): ?string {
  * @return string
  */
 function format_risk_badge(string $risk, bool $usecolor): string {
-    return match ($risk) {
-        'SEGURO' => colorize('[SEGURO]     ', 'green', $usecolor),
-        'MODERADO' => colorize('[MODERADO]   ', 'yellow', $usecolor),
-        'DESTRUCTIVO' => colorize('[DESTRUCTIVO]', 'red', $usecolor),
-        'INSTALACION' => colorize('[INSTALACION]', 'magenta', $usecolor),
-        default => colorize('[CUSTOM]     ', 'cyan', $usecolor),
-    };
+    switch ($risk) {
+        case 'SEGURO':
+            return colorize('[SEGURO]     ', 'green', $usecolor);
+        case 'MODERADO':
+            return colorize('[MODERADO]   ', 'yellow', $usecolor);
+        case 'DESTRUCTIVO':
+            return colorize('[DESTRUCTIVO]', 'red', $usecolor);
+        case 'INSTALACION':
+            return colorize('[INSTALACION]', 'magenta', $usecolor);
+        default:
+            return colorize('[CUSTOM]     ', 'cyan', $usecolor);
+    }
 }
 
 /**

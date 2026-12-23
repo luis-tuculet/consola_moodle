@@ -1,6 +1,6 @@
 # Consola de Administración CLI para Moodle 4.x / 5.x (`consola_moodle`)
 
-**Versión actual:** `v4.6`  
+**Versión actual:** `v4.7`  
 **Desarrollado por:** Dirección de Entornos Virtuales — Universidad Nacional de Moreno (UNM)  
 **Repositorio oficial:** <https://github.com/luis-tuculet/consola_moodle>
 
@@ -250,6 +250,7 @@ sudo -u www-data php /var/www/html/moodle/admin/cli/anonymize_users.php --dry-ru
 | `pg_dump: permission denied` / `LOCK TABLE ... IN ACCESS SHARE MODE` | Existen tablas personalizadas (ej. `unm_*`) cuyo dueño es `postgres` y no `$CFG->dbuser`. Desde **`v4.4`**, `upgrade_moodle.php` reintenta automáticamente el respaldo ejecutando `pg_dump` como usuario `postgres` en PostgreSQL local cuando corre como `root` (sin problemas de permisos de directorio). |
 | Al elegir categoría `1` en `consola_moodle` vuelve al prompt (`[exited]`) | El `php` por defecto del sistema apuntaba a PHP 8.5 o a un binario sin extensión `mbstring`, provocando `Call to undefined function mb_strimwidth()`. Desde **`v4.5`**, todos los scripts usan helpers seguros con fallback nativo y `consola_moodle` selecciona automáticamente un binario PHP compatible (`php8.3`/`php8.4`/`php8.2` con `mbstring`). |
 | HTTP 500 `Call to undefined method Composer\InstalledVersions::getAllRawData()` o falta Composer en Moodle 5.1–5.3+ | El paquete `apt install composer` instala una versión obsoleta (2.0.9) incompatible con Moodle 5.3, o `vendor/` quedó con permisos `root:root`. Desde **`v4.6`**, `upgrade_moodle.php` instala/verifica **Composer oficial ≥ 2.7** (con firma SHA-384) en `/usr/local/bin/composer`, respalda `vendor/` antes de reconstruir como usuario web (`--no-dev --classmap-authoritative`) y valida `Composer\InstalledVersions::getAllRawData()`. |
+| `PHP Parse error: syntax error, unexpected '\|'` en `[4/4] Validando sintaxis PHP` en servidores con PHP 7.x por defecto | Servidores legacy con `/usr/bin/php` apuntando a PHP 7.4 fallaban con sintaxis PHP 8.0+ (`union types` / `match`). Desde **`v4.7`**, toda la suite es compatible sintácticamente con **PHP 7.4+** (incluye polyfills de `str_contains`/`str_starts_with`/`str_ends_with`) y el instalador prioriza `php8.3`/`php8.2`/`php8.4`/`php8.1` al ejecutar `php -l`. |
 
 ---
 

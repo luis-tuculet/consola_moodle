@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# consola_moodle [v4.6] — Lanzador global para moodle_cli_console.php (Moodle 5.x)
+# consola_moodle [v4.7] — Lanzador global para moodle_cli_console.php (Moodle 5.x)
 # Desarrollado por la Dirección de Entornos Virtuales de la Universidad Nacional de Moreno
 # Repositorio oficial: https://github.com/luis-tuculet/consola_moodle.git
 #
@@ -20,7 +20,7 @@
 # ==============================================================================
 set -euo pipefail
 
-SUITE_VERSION="4.6"
+SUITE_VERSION="4.7"
 GITHUB_REPO="${CONSOLA_MOODLE_REPO:-luis-tuculet/consola_moodle}"
 GITHUB_BRANCH="${CONSOLA_MOODLE_BRANCH:-main}"
 CHECK_UPDATE=1
@@ -345,7 +345,7 @@ if [[ "$NON_INTERACTIVE_ACTION" -eq 0 && -t 0 && -t 1 ]]; then
     if [[ "$USER_MODE_EXPLICIT" -eq 0 || "$TMUX_MODE_EXPLICIT" -eq 0 ]]; then
         echo ""
         echo "==============================================================================="
-        echo "  CONSOLA DE ADMINISTRACION CLI - MOODLE 5.0 - 5.3+ [v4.6]"
+        echo "  CONSOLA DE ADMINISTRACION CLI - MOODLE 5.0 - 5.3+ [v4.7]"
         echo "  Desarrollado por la Dirección de Entornos Virtuales de la Universidad Nacional de Moreno"
         echo "==============================================================================="
         echo "  Moodle detectado : $MOODLE_ROOT_RESOLVED"

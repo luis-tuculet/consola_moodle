@@ -47,6 +47,22 @@ if (!defined('UNM_DEV_WATERMARK')) {
 if (!defined('UNM_DEV_WATERMARK_SHA256')) {
     define('UNM_DEV_WATERMARK_SHA256', '8ae2508807b0d0f925c3dd5172fe7911ccb90df6996f2d54ec08542c6ab8cbf8');
 }
+// Compatibilidad PHP 7.4+ (servidores legacy).
+if (!function_exists('str_contains')) {
+    function str_contains(string $haystack, string $needle): bool {
+        return $needle === '' || strpos($haystack, $needle) !== false;
+    }
+}
+if (!function_exists('str_starts_with')) {
+    function str_starts_with(string $haystack, string $needle): bool {
+        return $needle === '' || strncmp($haystack, $needle, strlen($needle)) === 0;
+    }
+}
+if (!function_exists('str_ends_with')) {
+    function str_ends_with(string $haystack, string $needle): bool {
+        return $needle === '' || substr($haystack, -strlen($needle)) === $needle;
+    }
+}
 if (!function_exists('unm_verify_watermark_integrity')) {
     function unm_verify_watermark_integrity(): void {
         if (
@@ -333,7 +349,7 @@ Control de lotes, filtros, progreso y tmux:
   --tmux-detach               Junto con --tmux, lanza la sesion en segundo plano sin adjuntar la terminal.
   -v, --verbose               Muestra el detalle item por item devuelto por reset_course_userdata().
 
-Limpieza profunda (v4.6 — activa por defecto al reiniciar cursos):
+Limpieza profunda (v4.7 — activa por defecto al reiniciar cursos):
   --skip-deep-clean           Desactiva la limpieza profunda de artefactos residuales (editpdf/editpdfplus,
                               temporales tmp_jpg_to_pdf, papelera del curso y temp/backup > 24h).
   --empty-trash               Ejecuta la tarea oficial file_trash_cleanup_task al finalizar el lote.
@@ -851,11 +867,13 @@ cli_writeln("Zona horaria activa   : " . $sitetz->getName());
 cli_writeln("Limite de memoria PHP : " . ini_get('memory_limit'));
 cli_writeln("Defaults de modulos   : " . ($loadmoddefaults ? 'Activos (' . count($installedmods) . ' modulos detectados)' : 'Desactivados (--no-mod-defaults)'));
 cli_writeln("Roles a desmatricular : " . (empty($unenrolroleids) ? 'Ninguno (--no-unenrol)' : 'IDs [' . implode(', ', $unenrolroleids) . ']'));
-$groupmodelabel = match ($groupmode) {
-    'delete' => 'Eliminar grupos y agrupamientos completos (--delete-groups)',
-    'keep' => 'Conservar grupos, agrupamientos y miembros (--keep-groups)',
-    default => 'Vaciar miembros conservando estructura de grupos',
-};
+if ($groupmode === 'delete') {
+    $groupmodelabel = 'Eliminar grupos y agrupamientos completos (--delete-groups)';
+} elseif ($groupmode === 'keep') {
+    $groupmodelabel = 'Conservar grupos, agrupamientos y miembros (--keep-groups)';
+} else {
+    $groupmodelabel = 'Vaciar miembros conservando estructura de grupos';
+}
 cli_writeln("Grupos/Agrupamientos  : {$groupmodelabel}");
 $intmux = (getenv('TMUX') !== false && getenv('TMUX') !== '');
 $inscreen = (getenv('STY') !== false && getenv('STY') !== '');
@@ -1139,7 +1157,7 @@ foreach ($pendingcourses as $course) {
 finish_progress_bar($useinlinebar);
 
 // -----------------------------------------------------------------------------
-// 8b. Limpieza profunda v4.6 (residuales editpdf/editpdfplus, recyclebin, temp/backup).
+// 8b. Limpieza profunda v4.7 (residuales editpdf/editpdfplus, recyclebin, temp/backup).
 // -----------------------------------------------------------------------------
 $deepcleanstats = null;
 if ($deepcleanenabled && !$circuitbreakertriggered && !$stoprequested) {
@@ -1147,8 +1165,8 @@ if ($deepcleanenabled && !$circuitbreakertriggered && !$stoprequested) {
     if (!empty($targetcids)) {
         cli_separator();
         cli_heading($isdryrun
-            ? "Auditoria de limpieza profunda v4.6 [DRY-RUN]"
-            : "Ejecutando limpieza profunda v4.6 [EJECUCION REAL]");
+            ? "Auditoria de limpieza profunda v4.7 [DRY-RUN]"
+            : "Ejecutando limpieza profunda v4.7 [EJECUCION REAL]");
         $deepcleanstats = run_course_deep_cleanup($targetcids, $isdryrun, $emptytrash);
     }
 }
@@ -1160,7 +1178,7 @@ $totaltime = microtime(true) - $globalstart;
 $peakrammb = round(memory_get_peak_usage(true) / 1048576, 1);
 
 cli_separator();
-cli_heading("Resumen final [{$modebanner}] [v4.6]");
+cli_heading("Resumen final [{$modebanner}] [v4.7]");
 cli_writeln("Cursos procesados     : {$processed} / {$totaltoprocess}");
 cli_writeln("  - OK                : {$countok}");
 cli_writeln("  - WARN (modulos)    : {$countwarn}");
@@ -2043,7 +2061,7 @@ function remove_temp_path_recursive(string $path): bool {
 }
 
 /**
- * Limpieza profunda v4.6 post-reinicio de cursos via File API oficial de Moodle.
+ * Limpieza profunda v4.7 post-reinicio de cursos via File API oficial de Moodle.
  *
  * Conserva intactos los recursos docentes (mod_resource, mod_folder, mod_label, etc.)
  * y purga unicamente artefactos residuales de entregas/editpdf/editpdfplus, papelera

@@ -26,8 +26,8 @@ foreach ($f in $suiteFiles) {
     [System.IO.File]::WriteAllText($full, $norm, $utf8NoBom)
 }
 
-# 2. Rebuild moodle_5x_cli_scripts_v4.6.zip (and canonical moodle_5x_cli_scripts.zip) + VERSION
-$suiteVersion = '4.6'
+# 2. Rebuild moodle_5x_cli_scripts_v4.7.zip (and canonical moodle_5x_cli_scripts.zip) + VERSION
+$suiteVersion = '4.7'
 [System.IO.File]::WriteAllText((Join-Path $root 'VERSION'), "$suiteVersion`n", $utf8NoBom)
 $zipPath = Join-Path $root 'moodle_5x_cli_scripts.zip'
 $zipVersionedPath = Join-Path $root "moodle_5x_cli_scripts_v${suiteVersion}.zip"
@@ -69,16 +69,16 @@ try {
     $header = @'
 #!/usr/bin/env bash
 # ==============================================================================
-# Instalador / Actualizador Global Autocontenido v4.6 — Suite CLI Moodle 5.x
+# Instalador / Actualizador Global Autocontenido v4.7 — Suite CLI Moodle 5.x
 # Desarrollado por la Dirección de Entornos Virtuales de la Universidad Nacional de Moreno
 #
 # Uso (instala desde cero o actualiza automaticamente una instalacion previa):
-#   sudo bash install_moodle_cli_suite_v4.6.sh
-#   sudo bash install_moodle_cli_suite_v4.6.sh --moodle-root=/var/www/html/moodle
+#   sudo bash install_moodle_cli_suite_v4.7.sh
+#   sudo bash install_moodle_cli_suite_v4.7.sh --moodle-root=/var/www/html/moodle
 # ==============================================================================
 set -euo pipefail
 
-SUITE_VERSION="4.6"
+SUITE_VERSION="4.7"
 PAYLOAD_SHA256="__PAYLOAD_SHA256__"
 EXPLICIT_ROOT="${MOODLE_ROOT:-}"
 WEB_USER="${MOODLE_WEB_USER:-}"
@@ -267,12 +267,20 @@ install -m 0755 -o root -g root "$TMP_DIR/consola_moodle" /usr/local/bin/consola
 echo "  [OK] /usr/local/bin/consola_moodle"
 
 echo "[4/4] Validando sintaxis PHP y Bash..."
-if command -v php >/dev/null 2>&1; then
+PHP_LINT_BIN=""
+for cand in /usr/bin/php8.3 /usr/bin/php8.2 /usr/bin/php8.4 /usr/bin/php8.1 /usr/bin/php8.0 "$(command -v php 2>/dev/null || true)"; do
+    if [[ -n "$cand" && -x "$cand" ]]; then
+        PHP_LINT_BIN="$cand"
+        break
+    fi
+done
+if [[ -n "$PHP_LINT_BIN" ]]; then
+    PHP_LINT_VER="$("$PHP_LINT_BIN" -r 'echo PHP_VERSION;' 2>/dev/null || echo 'desconocida')"
     for f in "${SUITE_CLI_FILES[@]}"; do
         [[ "$f" == *.php ]] || continue
-        php -l "$CLI_DIR/$f" >/dev/null
+        "$PHP_LINT_BIN" -l "$CLI_DIR/$f" >/dev/null
     done
-    echo "  [OK] Sintaxis PHP validada en todos los scripts."
+    echo "  [OK] Sintaxis PHP validada en todos los scripts ($PHP_LINT_BIN / PHP $PHP_LINT_VER)."
 else
     echo "  [AVISO] 'php' no encontrado en PATH; validacion php -l omitida."
 fi
