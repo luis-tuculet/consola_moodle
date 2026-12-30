@@ -533,7 +533,7 @@ function handle_script_submenu(
 
         $haswizard = in_array(
             $script['relpath'],
-            ['reset_category_courses.php', 'delete_inactive_users.php', 'anonymize_users.php', 'upgrade_moodle.php'],
+            ['reset_category_courses.php', 'delete_inactive_users.php', 'anonymize_users.php', 'upgrade_moodle.php', 'maintain_server_storage.php'],
             true
         );
 
@@ -578,6 +578,8 @@ function handle_script_submenu(
                 run_wizard_anonymize_users($script, $clidir, $historyfile, $sessionhistory, $usecolor);
             } else if ($script['relpath'] === 'upgrade_moodle.php') {
                 run_wizard_upgrade_moodle($script, $clidir, $historyfile, $sessionhistory, $usecolor);
+            } else if ($script['relpath'] === 'maintain_server_storage.php') {
+                run_wizard_maintain_server_storage($script, $clidir, $historyfile, $sessionhistory, $usecolor);
             } else {
                 execute_cli_script($script, [], null, $clidir, $historyfile, $sessionhistory, $usecolor, true);
             }
@@ -622,6 +624,11 @@ function handle_script_submenu(
             }
             if ($script['relpath'] === 'upgrade_moodle.php') {
                 run_wizard_upgrade_moodle($script, $clidir, $historyfile, $sessionhistory, $usecolor, true);
+                prompt_line(PHP_EOL . "Presione Enter para continuar...");
+                continue;
+            }
+            if ($script['relpath'] === 'maintain_server_storage.php') {
+                run_wizard_maintain_server_storage($script, $clidir, $historyfile, $sessionhistory, $usecolor, true);
                 prompt_line(PHP_EOL . "Presione Enter para continuar...");
                 continue;
             }
@@ -840,7 +847,7 @@ function run_wizard_reset_category(
         $args[] = '--resume-file=' . trim($resumefile);
     }
 
-    $deepresp = prompt_line("Ejecutar limpieza profunda v4.7 (residuales editpdf/editpdfplus, recyclebin, temp/backup >24h)? [S/n]: ");
+    $deepresp = prompt_line("Ejecutar limpieza profunda v4.8 (residuales editpdf/editpdfplus, recyclebin, temp/backup >24h)? [S/n]: ");
     if ($deepresp === null) {
         return;
     }
@@ -1148,7 +1155,7 @@ function run_wizard_delete_inactive_users(
         $args[] = '--resume-file=' . trim($resumefile);
     }
 
-    $deepresp = prompt_line("Ejecutar limpieza profunda v4.7 (archivos/TPs de usuarios eliminados via File API + sesiones/tokens)? [S/n]: ");
+    $deepresp = prompt_line("Ejecutar limpieza profunda v4.8 (archivos/TPs de usuarios eliminados via File API + sesiones/tokens)? [S/n]: ");
     if ($deepresp === null) {
         return;
     }
@@ -1457,7 +1464,7 @@ function run_wizard_upgrade_moodle(
         }
     }
 
-    $deepupg = prompt_line("Ejecutar limpieza profunda v4.7 post-upgrade (cuarentena plugins invalidos, temporales editpdf, temp/backup, retencion logs 365d, VACUUM)? [S/n]: ");
+    $deepupg = prompt_line("Ejecutar limpieza profunda v4.8 post-upgrade (cuarentena plugins invalidos, temporales editpdf, temp/backup, retencion logs 365d, VACUUM)? [S/n]: ");
     if ($deepupg === null) {
         return;
     }
@@ -1491,6 +1498,113 @@ function run_wizard_upgrade_moodle(
     }
 
     $wanttmux = prompt_use_tmux_for_wizard(in_array('--execute', $args, true), $usecolor);
+    if ($wanttmux === null) {
+        return;
+    }
+    if ($wanttmux) {
+        launch_script_in_tmux_interactive($script, $args, $memlimit, $clidir, $historyfile, $sessionhistory, $usecolor);
+        return;
+    }
+
+    execute_cli_script($script, $args, $memlimit, $clidir, $historyfile, $sessionhistory, $usecolor, true);
+}
+
+/**
+ * Asistente guiado para maintain_server_storage.php (logrotate cron, caches, retencion backups).
+ *
+ * @param array $script
+ * @param string $clidir
+ * @param string|null $historyfile
+ * @param array $sessionhistory
+ * @param bool $usecolor
+ * @param bool $forcetmux
+ * @return void
+ */
+function run_wizard_maintain_server_storage(
+    array $script,
+    string $clidir,
+    ?string $historyfile,
+    array &$sessionhistory,
+    bool $usecolor,
+    bool $forcetmux = false
+): void {
+    fwrite(STDOUT, PHP_EOL . colorize("--- Asistente: Mantenimiento de almacenamiento, cron y backups (v4.8) ---", 'bold', $usecolor) . PHP_EOL);
+    fwrite(STDOUT, colorize("Nota: Para aplicar logrotate (/etc/logrotate.d) o gestionar /var/backups y /BACKUP/DB ejecute la consola como root (consola_moodle --root)." . PHP_EOL, 'yellow', $usecolor));
+
+    $mode = prompt_line("Modo: [1] Simulacion segura (--dry-run) [defecto]  |  [2] Ejecucion real (--apply): ");
+    if ($mode === null) {
+        return;
+    }
+    $isapply = (trim($mode) === '2');
+    $args = [$isapply ? '--apply' : '--dry-run'];
+
+    $cronlog = prompt_line("Ruta del log de cron (--cron-log; Enter = auto-detectar desde crontab / /log/campus_cron.txt): ");
+    if ($cronlog === null) {
+        return;
+    }
+    if (trim($cronlog) !== '') {
+        $args[] = '--cron-log=' . trim($cronlog);
+    }
+
+    $backupdb = prompt_line("Directorio de backups diarios de BD (--backup-db-dir; Enter = /BACKUP/DB): ");
+    if ($backupdb === null) {
+        return;
+    }
+    if (trim($backupdb) !== '') {
+        $args[] = '--backup-db-dir=' . trim($backupdb);
+    }
+
+    $keepn = prompt_line("Cantidad de backups integros (pg_restore -l) a conservar en /BACKUP/DB (--keep-backups; Enter = 7): ");
+    if ($keepn === null) {
+        return;
+    }
+    if (trim($keepn) !== '' && ctype_digit(trim($keepn)) && (int)trim($keepn) >= 1) {
+        $args[] = '--keep-backups=' . trim($keepn);
+    }
+
+    $inctemp = prompt_line("Incluir limpieza de moodledata/temp y trashdir >7 dias (--include-moodledata-temp; filedir NUNCA se toca)? [s/N]: ");
+    if ($inctemp === null) {
+        return;
+    }
+    if (strtolower(trim($inctemp)) === 's') {
+        $args[] = '--include-moodledata-temp';
+        $tdays = prompt_line("Antiguedad minima en dias para temp/trashdir (--temp-days; Enter = 7): ");
+        if ($tdays === null) {
+            return;
+        }
+        if (trim($tdays) !== '' && ctype_digit(trim($tdays)) && (int)trim($tdays) >= 1) {
+            $args[] = '--temp-days=' . trim($tdays);
+        }
+    }
+
+    if ($isapply) {
+        $delbkp = prompt_line(colorize("Autorizar borrado real de backups excedentes y carpetas moodle-upgrade-* (preservando preserved_custom_cli/)? [s/N]: ", 'red', $usecolor));
+        if ($delbkp === null) {
+            return;
+        }
+        if (strtolower(trim($delbkp)) === 's') {
+            $args[] = '--yes-delete-backups';
+            $arch = prompt_line("Directorio de resguardo para preserved_custom_cli/ (--archive-dir; Enter = /root/preserved_custom_cli_<fecha>): ");
+            if ($arch === null) {
+                return;
+            }
+            if (trim($arch) !== '') {
+                $args[] = '--archive-dir=' . trim($arch);
+            }
+        }
+    }
+
+    $memlimit = prompt_memory_limit($usecolor, '512M');
+    if ($memlimit === false) {
+        return;
+    }
+
+    if ($forcetmux) {
+        launch_script_in_tmux_interactive($script, $args, $memlimit, $clidir, $historyfile, $sessionhistory, $usecolor);
+        return;
+    }
+
+    $wanttmux = prompt_use_tmux_for_wizard($isapply, $usecolor);
     if ($wanttmux === null) {
         return;
     }
@@ -1785,6 +1899,13 @@ function build_script_catalog(string $clidir, string $selfbasename): array {
                     'Actualizacion automatica multi-salto (2.x-5.x -> 5.3+ LTS), plugins propios/terceros, backups y /public.',
                     'INSTALACION',
                     'upgrade'
+                ),
+                make_script_entry(
+                    $clidir,
+                    'maintain_server_storage.php',
+                    'Mantenimiento seguro de VM: logrotate de cron, caches, temp/trashdir y retencion auditada de backups.',
+                    'MODERADO',
+                    'storage'
                 ),
             ],
         ],
@@ -2175,7 +2296,7 @@ function print_main_header(array $siteinfo, array $catalog, bool $usecolor): voi
 
     fwrite(STDOUT, PHP_EOL);
     fwrite(STDOUT, colorize(str_repeat('=', 79), 'cyan', $usecolor) . PHP_EOL);
-    fwrite(STDOUT, colorize("  CONSOLA DE ADMINISTRACION CLI - MOODLE 5.0 - 5.3+ [v4.7]{$phartag}", 'bold', $usecolor) . PHP_EOL);
+    fwrite(STDOUT, colorize("  CONSOLA DE ADMINISTRACION CLI - MOODLE 5.0 - 5.3+ [v4.8]{$phartag}", 'bold', $usecolor) . PHP_EOL);
     fwrite(STDOUT, colorize("  " . UNM_DEV_WATERMARK, 'cyan', $usecolor) . PHP_EOL);
     fwrite(STDOUT, colorize(str_repeat('=', 79), 'cyan', $usecolor) . PHP_EOL);
     fwrite(STDOUT, "  Moodle        : {$siteinfo['release']}\n");

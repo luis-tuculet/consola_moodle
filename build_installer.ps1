@@ -9,6 +9,7 @@ $suiteFiles = @(
     'delete_inactive_users.php',
     'anonymize_users.php',
     'upgrade_moodle.php',
+    'maintain_server_storage.php',
     'build_signed_phar.php',
     'consola_moodle',
     'readme.txt'
@@ -26,8 +27,8 @@ foreach ($f in $suiteFiles) {
     [System.IO.File]::WriteAllText($full, $norm, $utf8NoBom)
 }
 
-# 2. Rebuild moodle_5x_cli_scripts_v4.7.zip (and canonical moodle_5x_cli_scripts.zip) + VERSION
-$suiteVersion = '4.7'
+# 2. Rebuild moodle_5x_cli_scripts_v4.8.zip (and canonical moodle_5x_cli_scripts.zip) + VERSION
+$suiteVersion = '4.8'
 [System.IO.File]::WriteAllText((Join-Path $root 'VERSION'), "$suiteVersion`n", $utf8NoBom)
 $zipPath = Join-Path $root 'moodle_5x_cli_scripts.zip'
 $zipVersionedPath = Join-Path $root "moodle_5x_cli_scripts_v${suiteVersion}.zip"
@@ -69,16 +70,16 @@ try {
     $header = @'
 #!/usr/bin/env bash
 # ==============================================================================
-# Instalador / Actualizador Global Autocontenido v4.7 — Suite CLI Moodle 5.x
+# Instalador / Actualizador Global Autocontenido v4.8 — Suite CLI Moodle 5.x
 # Desarrollado por la Dirección de Entornos Virtuales de la Universidad Nacional de Moreno
 #
 # Uso (instala desde cero o actualiza automaticamente una instalacion previa):
-#   sudo bash install_moodle_cli_suite_v4.7.sh
-#   sudo bash install_moodle_cli_suite_v4.7.sh --moodle-root=/var/www/html/moodle
+#   sudo bash install_moodle_cli_suite_v4.8.sh
+#   sudo bash install_moodle_cli_suite_v4.8.sh --moodle-root=/var/www/html/moodle
 # ==============================================================================
 set -euo pipefail
 
-SUITE_VERSION="4.7"
+SUITE_VERSION="4.8"
 PAYLOAD_SHA256="__PAYLOAD_SHA256__"
 EXPLICIT_ROOT="${MOODLE_ROOT:-}"
 WEB_USER="${MOODLE_WEB_USER:-}"
@@ -213,7 +214,7 @@ echo ""
 if [[ "$IS_UPGRADE" -eq 1 ]]; then
     PREV_BAK="/tmp/unm_moodle_suite_prev_$(date +%Y%m%d_%H%M%S)"
     mkdir -p "$PREV_BAK"
-    for f in moodle_cli_console.php reset_category_courses.php delete_inactive_users.php anonymize_users.php upgrade_moodle.php build_signed_phar.php readme.txt; do
+    for f in moodle_cli_console.php reset_category_courses.php delete_inactive_users.php anonymize_users.php upgrade_moodle.php maintain_server_storage.php build_signed_phar.php readme.txt; do
         [[ -f "$CLI_DIR/$f" ]] && cp -a "$CLI_DIR/$f" "$PREV_BAK/"
     done
     [[ -f "/usr/local/bin/consola_moodle" ]] && cp -a "/usr/local/bin/consola_moodle" "$PREV_BAK/"
@@ -251,6 +252,7 @@ SUITE_CLI_FILES=(
     delete_inactive_users.php
     anonymize_users.php
     upgrade_moodle.php
+    maintain_server_storage.php
     build_signed_phar.php
     readme.txt
 )

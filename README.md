@@ -1,6 +1,6 @@
 # Consola de Administración CLI para Moodle 4.x / 5.x (`consola_moodle`)
 
-**Versión actual:** `v4.7`  
+**Versión actual:** `v4.8`  
 **Desarrollado por:** Dirección de Entornos Virtuales — Universidad Nacional de Moreno (UNM)  
 **Repositorio oficial:** <https://github.com/luis-tuculet/consola_moodle>
 
@@ -222,6 +222,29 @@ Reemplaza `username` y `email` por valores anonimizados determinísticos protegi
 
 ```bash
 sudo -u www-data php /var/www/html/moodle/admin/cli/anonymize_users.php --dry-run
+```
+
+---
+
+### 6.5 `maintain_server_storage.php` — Mantenimiento de VM, `logrotate` de cron y retención de backups (`v4.8`)
+*Ejecutar como **`root`** (`consola_moodle --root` → Categoría `1` → `5) maintain_server_storage.php`).*
+
+Módulo seguro, idempotente y **100% no destructivo por defecto (`--dry-run`)**:
+- **Logrotate de cron:** auto-detecta el log desde `crontab -u www-data -l` (fallback `/log/campus_cron.txt`), respalda la regla previa y genera `/etc/logrotate.d/campus_cron` con `su www-data www-data`, `daily`, `rotate 7`, `compress`, `delaycompress`, `copytruncate`, validando con `logrotate -d`.
+- **Caches y temporales:** ejecuta `purge_caches.php` como usuario web, audita cron (`checks.php --filter=tool_task_cronrunning`) y, solo con `--include-moodledata-temp`, purga archivos antiguos (`> --temp-days`, defecto 7 d) en `moodledata/temp` y `trashdir` (**bloqueo estricto sobre `filedir`**).
+- **Retención de backups (`/BACKUP/DB` y `moodle-upgrade-*`):** verifica integridad con `pg_restore -l` antes de rotar excedentes (conserva los últimos `--keep-backups=7` íntegros; si 0 pasan verificación, bloquea cualquier borrado), resguarda siempre `preserved_custom_cli/` en `--archive-dir` (`/root/preserved_custom_cli_<fecha>`) y exige confirmación doble (`--apply --yes-delete-backups`).
+- **Auditoría:** compara espacio libre (`df`) antes/después, emite tabla resumen y guarda log en `/var/tmp/moodle_storage_audit_<fecha>.log`.
+
+```bash
+# 1) Simulación completa (no modifica ni borra nada)
+sudo php /var/www/html/moodle/admin/cli/maintain_server_storage.php --dry-run
+
+# 2) Aplicar logrotate + purgar caches sin borrar backups
+sudo php /var/www/html/moodle/admin/cli/maintain_server_storage.php --apply
+
+# 3) Limpieza completa tras validar un upgrade (conservando 7 backups íntegros)
+sudo php /var/www/html/moodle/admin/cli/maintain_server_storage.php \
+  --apply --yes-delete-backups --include-moodledata-temp --keep-backups=7
 ```
 
 ---
